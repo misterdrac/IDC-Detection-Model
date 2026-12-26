@@ -1,0 +1,31 @@
+\vspace{5pt}
+
+\noindent
+U ovom radu istražena je automatizirana binarna klasifikacija histopatoloških slikovnih uzoraka s ciljem detekcije invazivnog duktalnog karcinoma (IDC), najčešćeg histološkog podtipa raka dojke čija dijagnoza u kliničkoj praksi temelji se na ručnom mikroskopskom pregledu preparata od strane stručnjaka-patologa. Taj je postupak zahtjevan i podložan među-promatračkim razlikama, što motivira razvoj računalno potpomognutih metoda temeljenih na dubokom učenju. Eksperimenti su provedeni na javno dostupnom Kaggle skupu \textit{Breast Histopathology Images} (\texttt{IDC\_regular\_ps50\_idx5}), koji sadrži 277\,524 slikovna uzorka dimenzija 50×50 piksela iz cjelovitih preparata 279 pacijenata. Skup postavlja izazove uobičajene u medicinskoj klasifikaciji slika: značajnu neuravnoteženost klasa (28,39\,\% IDC-pozitivnih uzoraka), jaku međuovisnost uzoraka istog pacijenta te ograničen prostorni kontekst pojedinog malog uzorka. Kao rješenje korišten je strogi protokol patient-level 5-fold unakrsne validacije temeljen na \texttt{StratifiedGroupKFold}, koji sprječava curenje informacija između treninga i validacije.
+
+\vspace{3pt}
+\noindent
+Šest pretreniranih konvolucijskih arhitektura (ConvNeXt-Tiny, ResNet50, ResNet18, MobileNetV2, EfficientNet-B0 i Inception v3) prvo je uspoređeno kao zamrznuti ekstraktori značajki, uz prirodnu i uravnoteženu (50/50) distribuciju trening skupa te više ulaznih rezolucija (128, 224 i 256 piksela). ConvNeXt-Tiny dosljedno je davao najbolje reprezentacije i odabran je za duboki fine-tuning, optimiziran kroz kronološki niz prilagodbi hiperparametara (rezolucija, broj epoha, learning rate, regularizacija i uteživanje gubitka) te postupno šire odmrzavanje backbonea. Potpuno odmrzavanje ConvNeXt-Tiny backbonea (Korak 11) postiglo je PR-AUC od 0,900 i ROC-AUC od 0,954, znatno nadmašivši najbolji linearni baseline (PR-AUC 0,833). Veća arhitektura ConvNeXt-Small, evaluirana u istom protokolu (Korak 12), postigla je najbolji ukupni rezultat --- PR-AUC 0,903 i ROC-AUC 0,956 --- uz približno 2,4 puta duže treniranje.
+
+\vspace{3pt}
+\noindent
+Rezultati pokazuju da patient-level evaluacija, trening na prirodnoj distribuciji klasa i potpuno end-to-end fine-tuning zajedno čine robustnu i reproducibilnu metodologiju za ovaj neuravnoteženi medicinski zadatak klasifikacije. Konačni modeli postižu učinak među jačim objavljenim rezultatima pod usporedivo strogim protokolima evaluacije na razini pacijenta, iako vanjska validacija na neovisnim kohortama i analiza na razini cijelog preparata ostaju nužni prije bilo kakve kliničke primjene.
+
+\vspace{5pt}
+\noindent \textit{Ključne riječi} --- invazivni duktalni karcinom, rak dojke, histopatologija, digitalna patologija, strojno učenje, duboko učenje, konvolucijske neuronske mreže, transfer learning, fine-tuning, ConvNeXt, binarna klasifikacija, PR-AUC, patient-level validacija, unakrsna validacija, skup podataka
+
+\section*{{\LARGE Abstract}}
+\vspace{-10pt}
+
+This thesis investigates automated binary classification of histopathology image samples for the detection of invasive ductal carcinoma (IDC), the most common subtype of breast cancer, whose diagnosis traditionally relies on manual microscopic examination of histopathology slides by an expert pathologist. This manual process is time-consuming and subject to inter-observer variability, which motivates the development of computer-aided detection methods based on deep learning. Experiments were conducted on the publicly available Kaggle \textit{Breast Histopathology Images} dataset (\texttt{IDC\_regular\_ps50\_idx5}), comprising 277\,524 image samples of size 50$\times$50 pixels extracted from whole-slide images of 279 patients. The dataset poses several challenges characteristic of medical image classification: substantial class imbalance (28.39\,\% IDC-positive samples), strong dependence among samples originating from the same patient, and the limited spatial context available within an individual small sample. To address these challenges, a strict patient-level 5-fold cross-validation protocol based on \texttt{StratifiedGroupKFold} was used throughout the study, preventing information leakage between training and validation folds.
+
+\vspace{3pt}
+\noindent
+Six pretrained convolutional neural network architectures (ConvNeXt-Tiny, ResNet50, ResNet18, MobileNetV2, EfficientNet-B0, and Inception v3) were first compared as frozen feature extractors, together with natural and 50/50 undersampled training distributions and multiple input resolutions (128, 224, and 256 pixels). ConvNeXt-Tiny consistently produced the best representations and was selected for deep fine-tuning, which was optimized through a chronological sequence of hyperparameter adjustments (resolution, number of epochs, learning rate, regularization, and loss weighting) followed by progressively broader unfreezing of the backbone. Full unfreezing of the ConvNeXt-Tiny backbone (Step 11) achieved a PR-AUC of 0,900 and a ROC-AUC of 0,954, substantially outperforming the best linear baseline (PR-AUC 0,833). A larger ConvNeXt-Small architecture, evaluated under an identical protocol (Step 12), achieved the best overall result, a PR-AUC of 0,903 and a ROC-AUC of 0,956, at the cost of approximately 2,4 times longer training.
+
+\vspace{3pt}
+\noindent
+The results demonstrate that patient-level evaluation, training on the natural class distribution, and full end-to-end fine-tuning together provide a robust and reproducible methodology for this imbalanced medical image classification task. The final models achieve performance among the strongest reported under comparably strict, patient-level evaluation protocols, although external validation on independent cohorts and whole-slide-level analysis remain necessary before any clinical application can be considered.
+
+\vspace{5pt}
+\noindent \textit{Keywords} --- invasive ductal carcinoma, breast cancer, histopathology, digital pathology, machine learning, deep learning, convolutional neural networks, transfer learning, fine-tuning, ConvNeXt, binary classification, PR-AUC, patient-level validation, cross-validation, dataset

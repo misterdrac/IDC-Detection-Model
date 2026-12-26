@@ -1,0 +1,252 @@
+\chapter{Metodologija i izgradnja modela}
+\label{ch:metode}
+
+\section{Pregled eksperimentalnog pristupa}
+
+Istraživanje je organizirano u dva usporediva traga koji dijele isti skup podataka i isti evaluacijski protokol (patient-level 5-fold unakrsna validacija, prirodna prevalencija u validaciji). Razlika je u načinu korištenja pretreniranih konvolucijskih mreža.
+
+U linearnom tragu (\textit{embedding + klasifikator}) backbone ostaje zamrznut: mreža služi isključivo kao ekstraktor značajki, a na dobivenim vektorima trenira se lagani klasifikator. Taj pristup omogućuje brzu i objektivnu usporedbu više arhitektura na istom problemu te služi kao metodološki filter pri odabiru kandidata za dublje istraživanje.
+
+U tragu dubokog fine-tuninga cijela mreža (ili njezin dio) dodatno se prilagođava histopatološkim uzorcima. Učenje se odvija u dvije faze: prvo se trenira klasifikacijski head uz zamrznut backbone, zatim se odmrzava jedan ili više blokova backbonea i nastavlja učenje s manjim learning rateom za konvolucijske slojeve. Taj trag zahtijeva više GPU vremena, ali omogućuje prilagodbu reprezentacija zadatku detekcije IDC-a. Konkretni rezultati i konačni odabir arhitekture prikazani su u poglavlju~\ref{ch:rezultati}.
+
+\section{Cilj istraživanja}
+
+Krajnji cilj istraživanja bio je pronaći konfiguraciju pretrenirane konvolucijske mreže koja na patient-level petostrukoj unakrsnoj validaciji postiže najbolji učinak u detekciji \gls{idc}, s posebnim naglaskom na \gls{prauc} kao primarnoj metriki. Put do tog cilja vodio je kroz niz sve složenijih eksperimenata: od brze linearne usporedbe arhitektura, preko analize utjecaja sastava trening skupa i rezolucije ulaza, do sustavnog dubokog fine-tuninga i proširenog odmrzavanja backbonea. Odgovor na taj cilj dan je u poglavljima~\ref{ch:rezultati} i~\ref{ch:rasprava}.
+
+\section{Evaluacijski protokol}
+
+\subsection{Neuravnoteženost i izbor metrika}
+
+Korišteni skup podataka ima prirodnu neuravnoteženost klasa: 28{,}39\,\% uzoraka pripada pozitivnoj klasi (\gls{idc}), a 71{,}61\,\% uzoraka negativno. Model koji optimizira samo točnost može postići visok postotak točnih predikcija bez pouzdane detekcije pozitivnih slučajeva.
+
+Zbog toga je kao primarna metrika za odabir modela odabrana \gls{prauc}, koja mjeri kvalitetu rangiranja pozitivne klase na cijeloj krivulji preciznost--odziv i manje je osjetljiva na zavaravajući učinak visoke prevalencije negativne klase od same točnosti \cite{litjens2017survey}. Sekundarno se prati \gls{rocauc}. Metrike preciznosti, odziva i F1 mjere na fiksnom pragu 0,5 služe za operativnu interpretaciju, ali nisu korištene za odabir najboljeg modela.
+
+\subsection{Petostruka unakrsna validacija na razini pacijenta}
+
+Unakrsna validacija s $k=5$ foldova znači da se podaci dijele u pet disjunktnih podskupova. U svakoj iteraciji jedan fold služi kao validacijski skup, a preostala četiri kao trening skup. Proces se ponavlja dok svaki fold jednom ne bude validacijski; konačni rezultat je agregacija metrika preko svih foldova (srednja vrijednost i standardna devijacija).
+
+Ključna specifičnost skupa jest činjenica da više uzoraka potječe od istog pacijenta. Slučajna podjela na razini uzorka dopušta curenje informacija između treninga i validacije, jer model tijekom validacije djelomično prepoznaje karakteristike pacijenta, a ne nužno morfološke obrasce IDC-a \cite{bandi2018from}.
+
+Zato je korišten postupak \texttt{StratifiedGroupKFold}, koji istovremeno nameće:
+\begin{itemize}
+    \item grupni uvjet: svi uzorci istog pacijenta moraju biti u istom foldu;
+    \item stratificirani uvjet: omjer klasa po foldovima ostaje blizak globalnom omjeru (28{,}39\,\% IDC).
+\end{itemize}
+
+Podjela je generirana skriptom \texttt{split.py} u modulu \texttt{src/data/} i pohranjena u CSV datoteku \texttt{breast\_cancer\_5fold\_patient\_splits.csv}. Uspoređujući alternative (slučajna podjela, StratifiedKFold bez grupiranja, GroupKFold bez stratifikacije), ovaj pristup najbolje zadovoljava oba zahtjeva: strogo razdvajanje pacijenata i stabilan omjer klasa po foldovima.
+
+\section{Odabir CNN arhitekture}
+
+\subsection{Uspoređene arhitekture}
+
+Nakon uspostave patient-level podjele provedena je početna usporedba šest pretreniranih konvolucijskih arhitektura iz biblioteke \texttt{torchvision}; sve arhitekture koriste ImageNet težine \cite{raghu2019transfusion}:
+
+\begin{itemize}
+    \item MobileNetV2 --- lagana mreža, brza inferencija;
+    \item ResNet18 i ResNet50 --- residualne mreže, arhitekture u kojima slojevi uče \emph{rezidualne} mapiranja (razlike u odnosu na ulaz), što olakšava učenje dubokih mreža;
+    \item EfficientNet-B0 --- skalabilna arhitektura;
+    \item ConvNeXt-Tiny --- moderna konvolucijska arhitektura inspirirana Vision Transformerima;
+    \item Inception v3 --- arhitektura dizajnirana za veće ulazne slike (299×299).
+\end{itemize}
+
+Pojam \emph{inferencija} označava primjenu već naučenog modela na nove slike --- u ovom radu to je predikcija IDC / nije IDC za svaki validacijski uzorak. \emph{Vision Transformeri} (ViT) su arhitekture koje umjesto klasičnih konvolucija koriste mehanizam pažnje na patch-evima slike; ConvNeXt preuzima neke njihove dizajnerske principe, ali ostaje konvolucijska mreža prilagođena ovom protokolu.
+
+U linearnom režimu klasifikacijski sloj backbonea uklonjen je; ulaz se skalira standardnim transformacijama za danu arhitekturu. Cilj nije bio postići konačni najbolji rezultat, nego brzo procijeniti kvalitetu reprezentacija na istom protokolu.
+
+Tablica~\ref{tab:backbone_dim} sažima arhitekture korištene u usporedbi. \emph{Dimenzija embeddinga} označava duljinu vektora značajki na izlazu zamrznutog backbonea --- primjerice 768 brojeva za ConvNeXt-Tiny. Veći broj ne garantira bolji učinak; presudniji su kvaliteta pretreniranih reprezentacija, usklađenost s ulaznom rezolucijom i sposobnost arhitekture da modelira morfološke obrasce IDC-a na mikroskopskoj razini.
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.2}
+    \centering
+    \small
+    \begin{tabular}{l c l}
+        \toprule
+        Backbone & Dim. embeddinga & Napomena \\
+        \midrule
+        ResNet18 & 512 & Manji kapacitet, brza inferencija \\
+        ConvNeXt-Tiny & 768 & Moderna arhitektura, umjeren kapacitet \\
+        MobileNetV2 & 1280 & Lagana mreža za mobilne platforme \\
+        EfficientNet-B0 & 1280 & Skalabilna compound scaling arhitektura \\
+        ResNet50 & 2048 & Dublji residualni model \\
+        Inception v3 & 2048 & Dizajnirana za ulaz 299×299 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Uspoređene konvolucijske arhitekture i dimenzije embeddinga u linearnom režimu.}
+    \label{tab:backbone_dim}
+\end{table}
+
+\subsection{Linearni klasifikator}
+
+U ranijim eksperimentima korišten je kalibrirani \texttt{LinearSVC} s \texttt{class\_weight=balanced} na zamrznutim embeddingima. Taj je pristup dao brzu početnu ljestvicu arhitektura (tablica~\ref{tab:linear_baseline}), ali nije bio u potpunosti usporediv s kasnijim GPU protokolom jer koristi drugačiji klasifikator i težinsko uravnotežavanje u lossu.
+
+U glavnoj seriji linearnih eksperimenata korišten je GPU linear head --- jedan potpuno povezani sloj iznad zamrznutog backbonea, s gubitkom binarne unakrsne entropije (\textit{binary cross-entropy}, BCE) i Adam optimizatorom, uz postavku class\_weight=none. BCE mjeri koliko predviđene vjerojatnosti odstupaju od stvarnih oznaka (0 ili 1); Adam prilagođava learning rate svakom parametru tijekom učenja i u praksi brzo konvergira. Time je izoliran utjecaj sastava trening skupa (prirodan naspram uravnoteženog), a ne težina klasa u funkciji gubitka. U svim pokusima backbone je ostajao zamrznut; učili su se samo parametri klasifikacijskog sloja na embeddingima čija dimenzija ovisi o arhitekturi (npr.\ 768 za ConvNeXt-Tiny).
+
+Ranija usporedba s \texttt{LinearSVC} i \texttt{class\_weight=balanced} služila je kao brza početna ljestvica; rezultati su u tablici~\ref{tab:linear_baseline}.
+
+\subsection{Usporedba prirodnog i uravnoteženog trening skupa}
+
+Za svaki od šest backboneova proveden je par eksperimenata u GPU linear head režimu:
+
+\begin{itemize}
+    \item treniranje na prirodnom trening skupu (\textit{natural}) --- prevalencija IDC-a u treningu ostaje 28{,}39\,\%, kao u cijelom skupu;
+    \item treniranje na uravnoteženom trening skupu (\textit{balanced}) --- undersampling većinske klase na omjer 50/50 unutar svakog trening folda.
+\end{itemize}
+
+Validacija je u oba slučaja ostala na prirodnoj prevalenciji klasa u validacijskom foldu. Undersampling se provodio nasumičnim odabirom jednakog broja pozitivnih i negativnih uzoraka iz trening folda (\texttt{experiments/lib/balance.py}, \texttt{random\_state=42}). Funkcija gubitka nije koristila dodatne težine klasa (\texttt{class\_weight=none}); jedina razlika između dva režima bila je distribucija uzoraka u treningu.
+
+Rezultati za svih šest arhitektura prikazani su u tablici~\ref{tab:natural_vs_balanced} i na slici~\ref{fig:prauc_natural_vs_balanced}. Interpretacija i odabir arhitekture za duboki trag dani su u poglavlju~\ref{ch:rezultati}.
+
+\subsection{Test rezolucije ulaza u linearnom režimu}
+
+Na arhitekturi odabranoj u linearnom tragu testirane su ulazne rezolucije 128×128, 224×224 i 256×256 piksela. Sve ostale postavke (protokol validacije, zamrznuti backbone, GPU linear head, prirodni trening skup) ostale su nepromijenjene. Brojčani rezultati dani su u tablici~\ref{tab:rezolucija_linear}.
+
+Time se zatvara linearni trag: uspoređene su arhitekture, testiran utjecaj sastava trening skupa i rezolucije ulaza. Varijanta s class\_weight=balanced u linearnom tragu nije dodatno istraživana jer je glavni fokus rada bio na dubokom fine-tuningu cijele mreže, a ne na finom podešavanju laganog klasifikatora iznad zamrznutih embeddinga.
+
+\section{Protokol dubokog fine-tuninga}
+
+\subsection{Pojmovi korišteni u CNN tragu}
+
+Prije opisa protokola potrebno je definirati pojmove koji se ponavljaju u cijelom radu:
+
+\begin{description}
+    \item[Backbone] --- glavni dio konvolucijske mreže koji ekstrahira značajke iz slike; u ovom radu pretrenirani ConvNeXt, a klasifikacijski head na vrhu pretvara značajke u odluku IDC / nije IDC.
+    \item[Klasifikacijski head] --- završni slojevi mreže dodani za binarni zadatak; u prvoj fazi učenja treniraju se dok je backbone zamrznut.
+    \item[Embedding] --- gusto vektorsko predstavljanje slike na izlazu backbonea, prije klasifikacijskog heada; u linearnom tragu embeddingi su zamrznuti i na njima se trenira lagani klasifikator.
+    \item[Fine-tuning] --- nastavak učenja pretrenirane mreže na ciljnom skupu podataka, uz manje learning rateove nego pri početnom treniranju.
+    \item[Odmrzavanje] --- postupak u kojem se određeni slojevi backbonea tijekom fine-tuninga ponovno uključe u učenje (parametri se ažuriraju); zamrznuti slojevi zadržavaju fiksne težine.
+    \item[Epoha] --- jedan prolaz kroz cijeli trening skup; više epoha znači dulje učenje, ali i veći rizik pretreniranja (\textit{overfittinga}).
+    \item[Learning rate] --- veličina koraka pri ažuriranju težina mreže; manji learning rate znači opreznije učenje, a head obično uči brže od backbonea.
+    \item[L2 regularizacija] --- kazna na kvadrat težina mreže u funkciji gubitka; u implementaciji postavlja se parametrom \texttt{weight\_decay} (pojedinosti u \S\ref{sec:l2_reg}).
+    \item[Težina pozitivne klase] --- parametar \texttt{pos\_weight} u BCE gubitku; veća vrijednost povećava kaznu za propuštene IDC uzorke.
+    \item[Batch veličina] --- broj uzoraka obrađenih prije jednog ažuriranja težina; manji batch smanjuje potrošnju GPU memorije.
+    \item[Akumulacija gradijenta] --- simulacija većeg batcha tako da se gradijenti zbrajaju kroz više manjih koraka prije ažuriranja težina.
+    \item[Checkpoint] --- snimka težina modela u određenoj epohi; u radu se ne uzima automatski zadnja epoha, nego ona s najboljim \gls{prauc} na validaciji.
+    \item[Plato] --- stanje u kojem daljnje mijenjanje hiperparametara više ne donosi značajan napredak --- poboljšanja su unutar šuma validacije (često manja od 0,003 \gls{prauc}).
+    \item[Kapacitet modela] --- koliko informacija mreža može pohraniti i izvući iz ulaza; u praksi povezan s brojem parametara i dubinom arhitekture.
+    \item[GPU memorija] --- radna memorija grafičkog procesora (VRAM) dostupna za učenje; manji modeli i manji batch troše manje memorije.
+\end{description}
+
+Eksperimenti dubokog fine-tuninga u poglavlju~\ref{ch:rezultati} označeni su kronološki kao Korak 1, Korak 2, \ldots\ (brojčano, bez datuma): svaki korak mijenja jedan hiperparametar ili skupinu povezanih postavki, a rezultat se uspoređuje s najboljom prethodnom konfiguracijom.
+
+\subsection{Odabir arhitekture za duboki trag}
+
+Nakon linearne usporedbe za duboki fine-tuning odabire se arhitektura s najboljim učinkom u linearnom režimu na prirodnom trening skupu. Kriterij odabira jest \gls{prauc} na patient-level validaciji, uz razmatranje troška izračuna i kompatibilnosti s ciljanom ulaznom rezolucijom. Konačni odabir i obrazloženje dani su u poglavlju~\ref{ch:rezultati}.
+
+\subsection{Dvofazni raspored učenja}
+
+Fine-tuning odabrane arhitekture organiziran je u dvije faze:
+
+\begin{enumerate}
+    \item Faza učenja heada --- backbone zamrznut, uči se samo klasifikacijski head (learning rate heada $10^{-3}$).
+    \item Faza fine-tuninga --- odmrzava se jedan ili više blokova u \texttt{model.features}, head i odmrznuti blokovi uče se zajedno (learning rate backbonea $2 \times 10^{-5}$, learning rate heada $10^{-3}$).
+\end{enumerate}
+
+Pretrenirani ConvNeXt već sadrži opće vizualne značajke; backboneu je potreban manji korak učenja od novog heada. To je standardna praksa u transfer learningu \cite{raghu2019transfusion}.
+
+\subsection{Funkcija gubitka i neuravnoteženost}
+
+Za CNN trag korišten je \texttt{BCEWithLogitsLoss} s automatskim \texttt{pos\_weight} izračunatim iz omjera klasa u trening foldu (2,52). Za razliku od linearnog traga, ovdje cijela mreža uči uz uteženi gubitak, što je prirodan način rukovanja neuravnoteženošću u dubokom učenju.
+
+\subsubsection{L2 regularizacija}
+\label{sec:l2_reg}
+
+L2 regularizacija sprječava da težine mreže tijekom učenja narastu prevelike i da model ``zapamti'' specifične obrasce trening skupa umjesto da uči generalizirana pravila. U funkciju gubitka dodaje se kazna proporcionalna kvadratu svake težine $w_i$:
+\begin{equation}
+    \mathcal{L}_{\text{ukupno}} = \mathcal{L}_{\text{BCE}} + \lambda \sum_i w_i^2,
+    \label{eq:l2_reg}
+\end{equation}
+gdje je $\mathcal{L}_{\text{BCE}}$ binarna unakrsna entropija (s eventualnim \texttt{pos\_weight}), a $\lambda$ jačina regularizacije. U PyTorch implementaciji tu ulogu preuzima parametar \texttt{weight\_decay} u AdamW optimizatoru: optimizator pri svakom koraku suptilno smanjuje težine prema nuli, što je praktični ekvivalent jednadžbe~\eqref{eq:l2_reg}.
+
+Veće $\lambda$ jače kažnjava velike težine i smanjuje rizik pretreniranja (\textit{overfittinga}), ali prejaka regularizacija može ograničiti sposobnost modela da se prilagodi histopatološkim uzorcima. U glavnoj seriji CNN eksperimenata korištena je vrijednost $\lambda = 10^{-4}$; u Koraku 4 (poglavlje~\ref{ch:rezultati}) testirana je i slabija varijanta $10^{-5}$.
+
+Ostali fiksni hiperparametri u glavnoj seriji: mixed precision (AMP), adaptivno smanjenje batch veličine pri nedostatku VRAM-a.
+
+\subsection{Sustavna optimizacija hiperparametara}
+
+Duboki fine-tuning nije proveden kao jedan ``najbolji pogodak'', nego kao sustavno podešavanje po blokovima: u svakom koraku mijenjala se jedna skupina hiperparametara uz fiksiranje ostalih. Najbolja konfiguracija iz prethodnog koraka postajala je polazna točka za sljedeći.
+
+Testirani su sljedeći blokovi:
+
+\begin{description}
+    \item[Rezolucija ulaza] --- Testirana je postupna promjena veličine ulazne slike s 128 na 224 i zatim na 256 piksela kako bi se procijenilo pomaže li veća rezolucija modelu da uoči finije morfološke detalje relevantne za detekciju IDC-a.
+    \item[Raspored učenja] --- Varirao se broj epoha učenja klasifikacijskog heada (2 ili 3) i fine-tuninga (1, 3 ili 5), uz početno odmrzavanje samo zadnje faze backbonea, kako bi se pronašao dovoljan, ali ne pretjeran broj prolaza kroz trening skup.
+    \item[Learning rate backbonea] --- Uspoređene su dvije vrijednosti ($2 \times 10^{-5}$ i $1 \times 10^{-5}$) kako bi se pronašao kompromis između prilagodbe pretreniranih konvolucijskih slojeva i stabilnosti učenja.
+    \item[Regularizacija] --- Testirane su jača ($\texttt{weight\_decay} = 10^{-4}$) i slabija ($10^{-5}$) L2 regularizacija radi procjene utjecaja kazne na veličinu težina na generalizaciju i rizik pretreniranja.
+    \item[Težina pozitivne klase] --- Ispitane su tri postavke \texttt{pos\_weight}: automatska vrijednost iz omjera klasa u trening foldu (2,52), bez uteživanja (1,0) i jače uteživanje pozitivne klase (3,0), kako bi se provjerilo pomaže li ručno pojačavanje IDC uzoraka u BCE gubitku.
+    \item[Batch veličina] --- Testirani su batch 32, manji batch 16 te akumulacija gradijenta s efektivnim batchom 32, kako bi se smanjila potrošnja GPU memorije bez bitne promjene dinamike učenja.
+    \item[Širi raspon learning ratea] --- Kada napredak u \gls{prauc} uspori, dodatno su smanjivani learning rate heada ili backbonea kako bi se provjerilo donosi li opreznije učenje mjerljivo poboljšanje.
+    \item[Eksponencijalno skaliranje epoha] --- Broj epoha učenja heada i fine-tuninga udvostručen je (6 i 10) kako bi se provjerilo je li model već dosegao plato ili bi duže učenje još donijelo korist.
+\end{description}
+
+Pravilo zaustavljanja: ako promjena ne donese pouzdan dobitak u \gls{prauc} (prag oko 0,003), lanac se prekida i fokus se prebacuje na sljedeći blok. Time se izbjegava beskonačno podešavanje hiperparametara koji ne doprinose klinički ili statistički značajnom napretku.
+
+\subsection{Početna točka CNN traga}
+
+Prije sustavne optimizacije proveden je lagani fine-tuning kao unutarnji baseline CNN traga. Konfiguracija uključuje rezoluciju 128×128, dvije epohe učenja klasifikacijskog heada, jednu epohu fine-tuninga zadnje faze backbonea, batch veličinu 32 i automatski \texttt{pos\_weight} iz omjera klasa u trening foldu. Rezultat tog koraka uspoređuje se s linearnim tragom u poglavlju~\ref{ch:rezultati}.
+
+\subsection{Prošireno odmrzavanje backbonea}
+
+Najveći preostali faktor nakon Koraka 9 bio je opseg odmrzavanja. U ranijim koracima odmrznuta je samo zadnja faza ConvNeXt-Tiny backbonea. U Koraku 10 testirano je odmrzavanje dva bloka; u Koraku 11 potpuno odmrzavanje svih osam blokova u \texttt{model.features}. ConvNeXt-Tiny ima stem i četiri stagea; potpuno odmrzavanje omogućuje prilagodbu reprezentacija od niskog do visokog nivoa apstrakcije.
+
+Za Korak 11 korišten je manji batch (16) s akumulacijom gradijenta (2 koraka) radi ograničenja VRAM-a na GPU-u od 16 GB.
+
+\subsection{ConvNeXt-Small kao proširenje kapaciteta}
+
+Nakon što sustavna optimizacija hiperparametara i potpuno odmrzavanje backbonea (Korak 11) dosegnu plato, proveden je test veće arhitekture iz iste obitelji --- ConvNeXt-Small. Motivacija je provjeriti donosi li veći kapacitet modela mjerljiv napredak na istom protokolu, umjesto daljnjeg fino podešavanja iste arhitekture. ConvNeXt-Small označen je kao Korak 12: rezolucija 256×256 piksela, tri epohe učenja heada, pet epoha fine-tuninga, cijeli backbone odmrznut. Zbog većeg modela korišten je batch 8 s akumulacijom 4 (efektivni batch 32).
+
+\section{Metrike evaluacije i hardversko okruženje}
+
+\subsection{Metrike}
+
+\begin{itemize}
+    \item \gls{prauc} --- primarna metrika za odabir modela;
+    \item \gls{rocauc} --- sekundarna, usporedba s literaturom;
+    \item točnost (accuracy) --- korisna, ali zavaravajuća pri neuravnoteženosti;
+    \item preciznost, odziv (recall), F1 --- na pragu 0,5;
+    \item uravnotežena točnost (balanced accuracy) --- dodatna interpretacija trade-offa klasa.
+\end{itemize}
+
+Za svaki fold bilježen je i \texttt{best\_tag} --- epoha u kojoj je model postigao najbolji PR-AUC na validaciji, što omogućuje analizu ranog zaustavljanja i blagog overfittinga u kasnijim epohama.
+
+\subsection{Implementacija i okruženje}
+
+Kod je organiziran u module \texttt{src/} (podjela podataka, linear, CNN), pokretače \texttt{runners/} i eksperimentalne zapise \texttt{experiments/}. Svaki run bilježi se u \texttt{experiments/manifest.jsonl}.
+
+Eksperimenti su pokretani na VM-u s NVIDIA GeForce RTX 5080 (16 GB VRAM), operacijski sustav Linux, PyTorch s AMP podrškom. Razvoj je vođen na Windows okruženju uz git sinkronizaciju prema VM-u.
+
+\subsection{Arhitektura programske implementacije}
+
+Reproducibilnost istraživanja oslanja se na jasnu podjelu odgovornosti u repozitoriju:
+
+\begin{itemize}
+    \item \texttt{src/data/split.py} --- generiranje patient-level podjele i CSV datoteke s foldovima;
+    \item \texttt{src/linear/} --- ekstrakcija embeddinga iz zamrznutih backboneova i treniranje linearnog klasifikatora;
+    \item \texttt{src/cnn/} --- skripte za fine-tuning ConvNeXt modela (standardni i prošireni režim odmrzavanja);
+    \item \texttt{runners/} --- ulazne točke za pokretanje cijelih serija eksperimenata na VM-u;
+    \item \texttt{experiments/} --- orkestracija faza, agregacija rezultata i pomoćne biblioteke (npr.\ uravnotežavanje trening skupa);
+    \item \texttt{reports/} --- sažeci metrika pripremljeni za usporedbu i pisanje rada.
+\end{itemize}
+
+Svaki eksperimentalni run generira vlastiti direktorij s logovima, metrikama po foldu i checkpointima modela. Agregacijske skripte izračunavaju srednju vrijednost i standardnu devijaciju preko pet foldova, što je konzistentan način izvještavanja kroz cijeli rad.
+
+\subsection{Priprema ulaznih slika i augmentacija}
+
+Izvorni uzorci dimenzija 50×50 piksela skaliraju se na ciljnu rezoluciju eksperimenta (128, 224 ili 256 piksela) pomoću bikubične interpolacije. Primjenjuje se normalizacija kanala pomoću ImageNet srednjih vrijednosti i standardnih devijacija, što je standardna praksa pri korištenju pretreniranih \texttt{torchvision} modela.
+
+U linearnom tragu augmentacija tijekom ekstrakcije embeddinga nije korištena, kako bi usporedba arhitektura ostala što čišća. U CNN tragu primijenjena je minimalna geometrijska augmentacija na trening skupu (horizontalno okretanje, blaga rotacija), dok validacijski skup ostaje bez transformacija koje mijenjaju semantiku uzorka. Naprednija augmentacija (npr.\ normalizacija boje, stain augmentation) nije implementirana.
+
+\section{Sažetak metodološkog tijeka}
+
+Metodološki tijek istraživanja može se sažeti u sljedećim koracima:
+
+\begin{enumerate}
+    \item Uspostava patient-level 5-fold podjele sa \texttt{StratifiedGroupKFold}.
+    \item Linearna usporedba šest backboneova; odabir arhitekture za duboki trag.
+    \item Analiza prirodnog naspram uravnoteženog trening skupa.
+    \item Test rezolucije u linearnom režimu.
+    \item Duboki fine-tuning po blokovima hiperparametara (rezolucija, epoha, learning rate, regularizacija, batch).
+    \item Prošireno odmrzavanje cijelog backbonea (Korak 11).
+    \item Test veće arhitekture ConvNeXt-Small na istom protokolu (Korak 12).
+\end{enumerate}
+
+Taj okvir omogućuje izravnu i metodološki korektnu usporedbu svih eksperimenata prikazanih u poglavlju~\ref{ch:rezultati}. Detaljni rezultati po koracima i konačna usporedna ljestvica dani su u sljedećem poglavlju.

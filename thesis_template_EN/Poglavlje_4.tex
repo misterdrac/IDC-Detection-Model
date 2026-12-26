@@ -1,0 +1,469 @@
+﻿\chapter{Experimental Results}
+\label{ch:rezultati}
+
+\section{Overview of the Experimental Flow}
+
+The research was conducted chronologically, in several logically connected stages that together form a complete story from simple linear screening to a fully adapted deep model. In all stages, the same patient-level 5-fold protocol with natural validation (28,39\,\% IDC) was used, enabling direct metric comparison without changing the evaluation framework.
+
+The chronological sequence was as follows:
+
+\begin{enumerate}
+    \item Initial linear comparison of six backbones with \texttt{LinearSVC} and \texttt{class\_weight=balanced} (fast orientation ranking).
+    \item Main linear series: natural vs. balanced training for all six architectures (GPU linear head, \texttt{class\_weight=none}).
+    \item Test of input-resolution impact on ConvNeXt-Tiny (128, 224, 256 pixels) in linear mode.
+    \item Lightweight CNN fine-tuning of ConvNeXt-Tiny (128 px) as an internal deep-learning baseline.
+    \item Systematic hyperparameter optimization of deep fine-tuning by blocks (resolution, number of epochs, learning rate, regularization, \texttt{pos\_weight}).
+    \item Additional experiments with batch size and learning rate without significant gain; exponential epoch scaling showed mild degradation.
+    \item Extended backbone unfreezing (Step 10 and Step 11), the largest jump in the project.
+    \item Test of the larger ConvNeXt-Small model (Step 12), architecture-capacity check.
+\end{enumerate}
+
+Figure~\ref{fig:prauc_evolucija} summarizes progress of key configurations by \gls{prauc}. It is evident that the linear track quickly reaches a plateau around 0,83, lightweight fine-tuning brings a jump to 0,86, optimization steps at 224/256 px gradually move the result toward 0,87 (Step 9), while full backbone unfreezing (Step 11) brings a qualitatively new performance level around 0,90.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{prauc_evolucija_istrazivanja.png}
+    \caption[PR-AUC evolution through the research]{Evolution of \gls{prauc} across key research configurations (patient-level 5-fold CV, natural validation). The dashed line marks the 0,87 threshold reached in the optimized fine-tuning regime before full unfreezing. Figure prepared by the author from experimental results.}
+    \label{fig:prauc_evolucija}
+\end{figure}
+
+\section{Linear Backbone Comparison}
+
+\subsection{Initial Baseline}
+
+In the earlier linear comparison with sklearn \texttt{LinearSVC} and \texttt{class\_weight=balanced}, ConvNeXt-Tiny achieved the best result (PR-AUC 0,839, ROC-AUC 0,926), ahead of ResNet50 and MobileNetV2. That baseline used the same patient-level 5-fold split and the same natural-prevalence validation as the later GPU linear and CNN experiments; the higher score relative to the GPU linear head without class weights is therefore attributable to the SVM classifier and balanced class weighting, not to a different data split. Inception v3 lagged significantly (PR-AUC 0,754), confirming the importance of matching architecture to input resolution. Full results for all six backbones are given in Table~\ref{tab:linear_baseline}.
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.15}
+    \centering
+    \small
+    
+    \begin{tabular}{l c c c}
+        \toprule
+        Backbone & Accuracy & ROC-AUC & PR-AUC \\
+        \midrule
+        ConvNeXt-Tiny & 0,870 $\pm$ 0,010 & 0,926 $\pm$ 0,009 & 0,839 $\pm$ 0,018 \\
+        ResNet50      & 0,865 $\pm$ 0,008 & 0,919 $\pm$ 0,006 & 0,825 $\pm$ 0,014 \\
+        MobileNetV2   & 0,860 $\pm$ 0,010 & 0,913 $\pm$ 0,010 & 0,811 $\pm$ 0,020 \\
+        EfficientNet-B0 & 0,852 $\pm$ 0,009 & 0,906 $\pm$ 0,008 & 0,797 $\pm$ 0,016 \\
+        ResNet18      & 0,852 $\pm$ 0,011 & 0,904 $\pm$ 0,010 & 0,789 $\pm$ 0,020 \\
+        Inception v3  & 0,840 $\pm$ 0,010 & 0,884 $\pm$ 0,008 & 0,754 $\pm$ 0,018 \\
+        \bottomrule
+    \end{tabular}
+    \caption[Initial linear comparison]{Initial linear comparison of six backbones (frozen embeddings, \texttt{LinearSVC}, \texttt{class\_weight=balanced}, 128$\times$128 input). Values are mean $\pm$ std over 5 folds.}
+    \label{tab:linear_baseline}
+
+    
+\end{table}
+
+\subsection{Natural vs. Balanced Training}
+
+In the main experiment series (GPU linear head, \texttt{class\_weight=none}), training on the natural training set consistently outperformed undersampling to 50/50 for all six backbones. ConvNeXt-Tiny on natural training achieved the highest PR-AUC (0,827 $\pm$ 0,020), confirming it as a candidate for deep fine-tuning.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\linewidth]{prauc_natural_vs_balanced.png}
+    \caption[PR-AUC: natural vs. balanced training]{PR-AUC comparison by architecture for natural and balanced training sets (GPU linear head, 128$\times$128 input, natural validation). Vertical lines indicate standard deviation across 5 folds. Figure prepared by the author from experimental results.}
+    \label{fig:prauc_natural_vs_balanced}
+\end{figure}
+
+Figure~\ref{fig:prauc_natural_vs_balanced} clearly shows a consistent drop in \gls{prauc} with training balancing for every architecture; the largest absolute difference appears for Inception v3 and ResNet18, while ConvNeXt-Tiny, MobileNetV2, and ResNet50 are close to each other at the top of the ranking. Detailed metrics for all backbone--training combinations are given in Table~\ref{tab:natural_vs_balanced}.
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.12}
+    \centering
+    \footnotesize
+    
+    \begin{tabular}{l l c c c}
+        \toprule
+        Backbone & Training & Accuracy & ROC-AUC & PR-AUC \\
+        \midrule
+        ConvNeXt-Tiny   & natural  & 0,863 $\pm$ 0,011 & 0,918 $\pm$ 0,009 & 0,827 $\pm$ 0,020 \\
+        ConvNeXt-Tiny   & balanced & 0,844 $\pm$ 0,014 & 0,917 $\pm$ 0,009 & 0,821 $\pm$ 0,022 \\
+        \addlinespace
+        MobileNetV2     & natural  & 0,859 $\pm$ 0,010 & 0,910 $\pm$ 0,009 & 0,810 $\pm$ 0,022 \\
+        MobileNetV2     & balanced & 0,840 $\pm$ 0,011 & 0,908 $\pm$ 0,010 & 0,799 $\pm$ 0,025 \\
+        \addlinespace
+        ResNet50        & natural  & 0,858 $\pm$ 0,011 & 0,908 $\pm$ 0,008 & 0,809 $\pm$ 0,017 \\
+        ResNet50        & balanced & 0,836 $\pm$ 0,014 & 0,904 $\pm$ 0,008 & 0,794 $\pm$ 0,020 \\
+        \addlinespace
+        EfficientNet-B0 & natural  & 0,853 $\pm$ 0,009 & 0,906 $\pm$ 0,007 & 0,801 $\pm$ 0,014 \\
+        EfficientNet-B0 & balanced & 0,831 $\pm$ 0,011 & 0,906 $\pm$ 0,007 & 0,799 $\pm$ 0,015 \\
+        \addlinespace
+        ResNet18        & natural  & 0,852 $\pm$ 0,010 & 0,899 $\pm$ 0,010 & 0,789 $\pm$ 0,021 \\
+        ResNet18        & balanced & 0,829 $\pm$ 0,014 & 0,897 $\pm$ 0,010 & 0,777 $\pm$ 0,023 \\
+        \addlinespace
+        Inception v3    & natural  & 0,840 $\pm$ 0,010 & 0,879 $\pm$ 0,009 & 0,754 $\pm$ 0,018 \\
+        Inception v3    & balanced & 0,811 $\pm$ 0,009 & 0,874 $\pm$ 0,008 & 0,735 $\pm$ 0,020 \\
+        \bottomrule
+    \end{tabular}
+    \caption[Natural vs balanced train]{Comparison of natural and balanced training sets (GPU linear head, \texttt{class\_weight=none}, 128$\times$128 input). Validation always natural.}
+    \label{tab:natural_vs_balanced}
+
+    
+\end{table}
+
+\subsection{Impact of Input Resolution}
+
+On the ConvNeXt-Tiny model with natural training, resolutions of 128, 224, and 256 pixels were tested. The largest PR-AUC jump occurred when moving from 128 to 224 pixels; the difference between 224 and 256 was negligible ($\Delta$ PR-AUC $\approx$ 0,001). Results are in Table~\ref{tab:rezolucija_linear}.
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.2}
+    \centering
+    
+    \begin{tabular}{c c c c}
+        \toprule
+        Resolution & Accuracy & ROC-AUC & PR-AUC \\
+        \midrule
+        128$\times$128 & 0,863 $\pm$ 0,011 & 0,918 $\pm$ 0,009 & 0,827 $\pm$ 0,020 \\
+        224$\times$224 & 0,866 $\pm$ 0,010 & 0,921 $\pm$ 0,008 & 0,832 $\pm$ 0,019 \\
+        256$\times$256 & 0,865 $\pm$ 0,010 & 0,921 $\pm$ 0,008 & 0,833 $\pm$ 0,018 \\
+        \bottomrule
+    \end{tabular}
+    \caption[Resolution impact]{Impact of input resolution on ConvNeXt-Tiny (natural training, GPU linear head).}
+    \label{tab:rezolucija_linear}
+
+    
+\end{table}
+
+The linear track closed at PR-AUC 0,833 (256 px input). This result serves as the reference point that deep fine-tuning must surpass. Interestingly, the earlier \texttt{LinearSVC} baseline with \texttt{class\_weight=balanced} at 128 px achieved slightly higher \gls{prauc} (0,839) than the GPU linear head without weights (0,827 at the same resolution), suggesting that weighting in the classifier can partly compensate for imbalance, but the two settings are not directly comparable because of the different classifier (SVM with calibration vs.\ BCE + Adam).
+
+\subsection{Summary of the Linear Track}
+
+The linear track confirmed expectations regarding the impact of architecture, training-set composition, and input resolution. However, the plateau around \gls{prauc} $\approx$ 0,83 shows that frozen embeddings, without representation adaptation to the task, cannot alone reach levels needed for more ambitious IDC detection goals.
+
+\section{Deep Fine-Tuning of ConvNeXt-Tiny}
+
+\subsection{From Lightweight Fine-Tuning to Optimization}
+
+Lightweight fine-tuning (128 px input, 2 head-training epochs, 1 fine-tuning epoch of the last stage) achieved PR-AUC around 0,857 and already outperformed the frozen linear approach. This confirmed the hypothesis that end-to-end learning, even in a short schedule, provides a qualitatively larger gain than changing only the classifier on top of frozen features.
+
+Systematic optimization was conducted chronologically, step by step: in each step, one setting was changed (or in Step 9, a combination of related settings), and the result was compared with the best previous configuration. Table~\ref{tab:ft_progression} summarizes all steps; interpretation follows below.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.1}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}c >{\raggedright\arraybackslash}p{5.4cm} c c c c c@{}}
+\toprule
+Step & Change & Res. & Head & FT & PR-AUC & $\Delta$ PR \\
+\midrule
+--- & Lightweight FT (start) & 128 & 2 & 1 & 0,857 & --- \\
+1 & \texttt{image\_size} 128$\rightarrow$224 & 224 & 2 & 1 & 0,865 $\pm$ 0,016 & +0,008 \\
+2 & \texttt{ft\_epochs} 1$\rightarrow$3 & 224 & 2 & 3 & 0,869 $\pm$ 0,016 & +0,004 \\
+3 & \texttt{lr\_backbone} $2{\times}10^{-5}{\rightarrow}1{\times}10^{-5}$ & 224 & 2 & 3 & 0,868 $\pm$ 0,016 & $-$0,001 \\
+4 & \texttt{weight\_decay} $10^{-4}{\rightarrow}10^{-5}$ & 224 & 2 & 3 & 0,868 $\pm$ 0,016 & $-$0,001 \\
+5 & \texttt{pos\_weight} auto$\rightarrow$3,0 & 224 & 2 & 3 & 0,868 $\pm$ 0,016 & $-$0,001 \\
+6 & \texttt{pos\_weight} auto$\rightarrow$1,0 & 224 & 2 & 3 & 0,869 $\pm$ 0,017 & $\approx$0 \\
+7 & \texttt{head\_epochs} 2$\rightarrow$3 & 224 & 3 & 3 & 0,868 $\pm$ 0,013 & $-$0,001 \\
+8 & \texttt{ft\_epochs} 3$\rightarrow$5 & 224 & 3 & 5 & 0,870 $\pm$ 0,014 & +0,001 \\
+9 & Res.\ 256 + head 3 + FT 5 & 256 & 3 & 5 & 0,871 $\pm$ 0,014 & +0,002 \\
+10 & Unfreeze 1$\rightarrow$2 blocks & 256 & 3 & 5 & 0,874 & +0,003 \\
+11 & Unfreeze full backbone & 256 & 3 & 5 & 0,900 $\pm$ 0,015 & +0,029 \\
+\bottomrule
+\end{tabular}
+\caption{Chronological steps of ConvNeXt-Tiny fine-tuning optimization (mean $\pm$ std, 5-fold). Columns: Res.\ = input resolution (px); Head = head-training epochs; FT = fine-tuning epochs.}
+\label{tab:ft_progression}
+\end{table}
+
+After Step 2, the configuration with three fine-tuning epochs and a backbone learning rate of $2 \times 10^{-5}$ was retained. Steps 3--8 tested alternatives that did not reliably improve \gls{prauc}; only the combination of resolution 256, a longer head-training phase, and longer fine-tuning (Step 9), followed by extended unfreezing (Steps 10--11), produced the next decisive jump. Each step is interpreted below with respect to three questions: what was changed, what was gained, and what this reveals about the behavior of ConvNeXt-Tiny in IDC detection.
+
+\subsection{Starting Point, Lightweight Fine-Tuning}
+
+Before systematic optimization, a minimal CNN protocol was run (128 px, two head-training epochs, and one fine-tuning epoch of the last backbone stage). A PR-AUC of 0,857 already exceeded the best linear result at the same resolution (0,827), showing that pretrained ConvNeXt already carries useful visual features, but frozen embeddings cannot fully transfer them to the histopathology domain. The difference of approximately 0,03 points confirms that IDC detection requires representation adaptation, not merely a new classifier on top of the network. Lightweight fine-tuning served as the internal baseline of the CNN track and the starting point for Step 1.
+
+\subsection{Step 1, Impact of Input Resolution}
+
+In Step 1, input resolution was increased from 128 to 224 pixels, while the training schedule remained unchanged (two head-training epochs and one fine-tuning epoch). PR-AUC increased from 0,857 to 0,865 ($\Delta = +0{,}008$), with ROC-AUC 0,938 and accuracy 0,866. This was the largest individual gain in the early phase of hyperparameter optimization.
+
+For the model, this means the following: when the original 50$\times$50 px samples are scaled to 128 px, they lose morphological details relevant to IDC (invasion boundaries, stromal texture, and nuclear shape). When the whole network is trained further end-to-end, the higher input resolution enables the backbone to extract finer patterns than in linear mode. The frozen linear model at 224 px achieves only 0,832 PR-AUC, whereas CNN fine-tuning at the same resolution yields 0,865. The difference of approximately 0,033 shows that adapting convolutional layers to histopathology samples contributes substantially more than increasing resolution only for frozen features.
+
+\begin{table}[H]
+    \centering
+    \small
+    
+    \begin{tabular}{c c c c c c}
+        \toprule
+        Fold & 0 & 1 & 2 & 3 & 4 \\
+        \midrule
+        PR-AUC & 0,874 & 0,833 & 0,872 & 0,871 & 0,875 \\
+        \bottomrule
+    \end{tabular}
+    \caption{PR-AUC by validation fold (Step 1).}
+    \label{tab:korak1_fold}
+
+    \end{table}
+
+Validation fold 1 was again the weakest (0,833), indicating patient-specific variability rather than a protocol error (Table~\ref{tab:korak1_fold}). The 224 px resolution was retained in all subsequent steps through Step 9.
+
+\subsection{Step 2, Number of Fine-Tuning Epochs}
+
+Step 2 increased the number of fine-tuning epochs of the last stage from 1 to 3, with resolution fixed at 224 px. PR-AUC increased to 0,869 ($\Delta = +0{,}004$), and run time increased from approximately 42 to approximately 68 minutes.
+
+One fine-tuning epoch of the unfrozen final backbone block is insufficient to fully adapt ImageNet representations to H\&E histopathology: the model has not yet stabilized the boundary between IDC-positive and negative samples at the ranking level. Three fine-tuning epochs provide a consistent, although smaller, gain than Step 1, suggesting that returns from additional training diminish after the initial representation adaptation (see Step 8). The configuration with three fine-tuning epochs became the reference point for Steps 3--8; the backbone learning rate of $2 \times 10^{-5}$ and three fine-tuning epochs were retained as the starting point until extended unfreezing became the main factor of progress.
+
+\subsection{Step 3, Backbone Learning Rate}
+
+Step 3 reduced the backbone learning rate from $2 \times 10^{-5}$ to $1 \times 10^{-5}$, while all other settings remained unchanged. PR-AUC decreased to 0,868 ($\Delta = -0{,}001$); per-fold differences were within $\pm 0{,}002$ (Table~\ref{tab:korak2_vs_korak3}).
+
+A slower learning rate should theoretically stabilize adaptation of pretrained weights, but on this task, with only the final backbone stage unfrozen, learning becomes too slow: the model cannot modify representations sufficiently within three fine-tuning epochs. This indicates that ConvNeXt-Tiny tolerates a moderate backbone learning rate on IDC samples; pretrained low-level features need not be preserved too aggressively when only the final block is adapted. The learning rate of $2 \times 10^{-5}$ was therefore retained.
+
+\subsection{Step 4, L2 Regularization}
+
+L2 regularization (Equation~\eqref{eq:l2_reg}) prevents excessively large network weights and thereby reduces the risk of overfitting. In Step 4, regularization strength was reduced, \texttt{weight\_decay} from $10^{-4}$ to $10^{-5}$, using the same basis as Step 2. PR-AUC remained 0,868 ($\Delta = -0{,}001$), with the same per-fold pattern as in Step 3.
+
+Weaker L2 regularization permits larger weights, but did not improve the ranking of IDC samples: the model is limited not by weight-level overfitting but by adaptation capacity while most of the backbone remains frozen. The value $10^{-4}$ was retained in all later runs because it provides a mild penalty on excessive weights without reducing PR-AUC. For ConvNeXt-Tiny on this task, the standard regularization from the transfer-learning literature ($\lambda = 10^{-4}$) is sufficient; \texttt{weight\_decay} need not be specifically weakened or strengthened.
+
+\begin{table}[H]
+    \centering
+    \small
+    
+    \begin{tabular}{c c c c}
+        \toprule
+        Fold & Step 2 & Step 3 & $\Delta$ PR \\
+        \midrule
+        0 & 0,874 & 0,875 & +0,001 \\
+        1 & 0,838 & 0,836 & $-$0,001 \\
+        2 & 0,877 & 0,876 & $-$0,001 \\
+        3 & 0,882 & 0,880 & $-$0,002 \\
+        4 & 0,874 & 0,874 & $\approx$0 \\
+        \midrule
+        Mean & 0,869 & 0,868 & $-$0,001 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Comparison of Step 2 and Step 3 by validation fold (PR-AUC).}
+    \label{tab:korak2_vs_korak3}
+
+    \end{table}
+
+\subsection{Step 5, Stronger IDC-Class Weighting}
+
+Step 5 set \texttt{pos\_weight} to 3,0 instead of the automatic value derived from the class ratio in the training fold (2,52). PR-AUC remained 0,868 ($\Delta = -0{,}001$), but the error profile at threshold 0,5 changed: recall increased to approximately 0,878, while precision decreased to approximately 0,710.
+
+Stronger weighting of the positive class in BCE loss encourages the model to predict IDC more frequently, which at a fixed threshold of 0,5 appears as more detected tumors, but it does not improve the quality of the complete PR curve. This is important for IDC detection: the primary metric (PR-AUC) measures sample ranking at all thresholds, not just one operating point. Given the natural IDC prevalence of 28,39\,\% in validation, automatic \texttt{pos\_weight} already balances the loss without manual amplification; more aggressive weighting was unnecessary.
+
+\subsection{Step 6, No Loss Weighting}
+
+Step 6 set \texttt{pos\_weight} to 1,0 (no IDC-class weighting). PR-AUC remained 0,869 ($\Delta \approx 0$), but accuracy and precision at threshold 0,5 increased (accuracy approximately 0,882, precision approximately 0,808), while recall decreased to approximately 0,766.
+
+Without weighting, the model optimizes for the dominant negative class and labels samples as IDC less often; clinically, this would mean more missed tumors at the same threshold. PR-AUC changes very little because ROC/PR curves still evaluate the model over the entire range of thresholds. The conclusion for this model is that imbalance in the training set is better addressed with automatic \texttt{pos\_weight} than by disabling weighting completely; PR-AUC remains a more reliable model-selection metric than accuracy at threshold 0,5.
+
+\subsection{Step 7, Head-Training Length}
+
+Step 7 extended classification-head training from 2 to 3 epochs, with three fine-tuning epochs at 224 px. PR-AUC decreased to 0,868 ($\Delta = -0{,}001$); the decrease was most pronounced on fold 3 ($-$0,009 relative to Step 2).
+
+A longer head-training phase by itself, at the same resolution and with the same unfreezing scope, does not improve ranking: the head adapts quickly to the binary task in two epochs, and the third epoch may mildly overfit to specific patterns in the training fold without benefiting validation. Nevertheless, three head-training epochs were retained in the chain because, in combination with five fine-tuning epochs and resolution 256 (Step 9), they contribute to a more stable starting state before backbone fine-tuning. Hyperparameters act nonlinearly in this task: an individual change that does not help by itself may be useful in a different combination of settings.
+
+\subsection{Step 8, More Fine-Tuning Epochs at 224 px}
+
+Step 8 extended fine-tuning from 3 to 5 epochs, with three head-training epochs and resolution 224 px. PR-AUC increased to 0,870 ($\Delta = +0{,}001$), while run time increased from approximately 68 to approximately 104 minutes.
+
+The gain is marginal relative to the time cost: five fine-tuning epochs at 224 px only slightly shift the ranking. This suggests that with only the final backbone stage unfrozen, the model quickly reaches a local maximum: representations in the last block cannot independently encode all patient-level IDC morphological variations. Step 8 confirms that further exploration of epoch counts without extending unfreezing is not worthwhile, motivating the move to resolution 256 and then Steps 10--11.
+
+\subsection{Step 9, Resolution 256 with Limited Unfreezing}
+
+Step 9 combines 256$\times$256 resolution, three head-training epochs, and five fine-tuning epochs, with only the final backbone stage unfrozen. PR-AUC is 0,871 $\pm$ 0,014, above 0,87 for the first time. Three settings change simultaneously (this is not an isolated ablation), but the result shows the upper limit of the configuration with one unfrozen block.
+
+Relative to the linear track at 256 px (PR-AUC 0,833), the model is better by 0,038 points, but relative to Step 1 (128$\rightarrow$224), the further jump from 224$\rightarrow$256 yields only +0,002 to +0,006 depending on the comparison; resolution itself is no longer the main factor. The plateau around 0,871 indicates that ConvNeXt-Tiny with partial fine-tuning cannot significantly improve IDC detection further merely by adjusting epochs, learning rate, or loss weights. The next logical step was to unfreeze a broader part of the backbone so that low-level features could also be adapted (H\&E color, stromal texture, and invasion boundaries).
+
+\subsection{Metric Evolution Across Epochs (Step 2)}
+
+On an illustrative validation fold, metric progression (Init $\rightarrow$ head training $\rightarrow$ fine-tuning) was tracked for a configuration close to Step 2. Before learning, the ImageNet model had a \gls{prauc} of approximately 0,38; after the head-training phase, approximately 0,84; after three fine-tuning epochs, approximately 0,876. The largest jump in the fine-tuning phase occurred between the first and second epoch (+0,006 \gls{prauc}).
+
+This pattern confirms the two-phase protocol: the head quickly establishes a binary boundary on pretrained features, while fine-tuning the final stage further aligns the representations with IDC morphological details. Most of the useful signal is acquired in the early fine-tuning epochs, which justifies later saving of the \texttt{best\_tag} checkpoint instead of automatically taking the last epoch.
+
+\begin{table}[H]
+    \centering
+    \small
+    
+    \begin{tabular}{l c c c c}
+        \toprule
+        Phase & ROC-AUC & PR-AUC & Accuracy & Recall \\
+        \midrule
+        Init (before training) & 0,623 & 0,381 & 0,706 & 0,123 \\
+        Head training 1/2 & 0,926 & 0,840 & 0,862 & 0,818 \\
+        Head training 2/2 & 0,928 & 0,842 & 0,869 & 0,742 \\
+        Fine-tune 1/3 & 0,937 & 0,864 & 0,862 & 0,872 \\
+        Fine-tune 2/3 & 0,940 & 0,870 & 0,874 & 0,844 \\
+        Fine-tune 3/3 & 0,943 & 0,876 & 0,875 & 0,855 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Metric evolution on an illustrative fold (configuration close to Step 2, 224 px input).}
+    \label{tab:epoha_evolucija}
+
+    \end{table}
+
+\subsection{Additional Attempts Without Gain}
+
+After Step 9, a larger batch, gradient accumulation, a wider learning-rate range, and doubled epochs (head 6, fine-tune 10) were tested. No reliable progress relative to Step 9 was achieved; doubling epochs worsened \gls{prauc} by approximately 0,002, a signal of overfitting under limited unfreezing.
+
+These results confirm that ConvNeXt-Tiny with a partially unfrozen backbone is limited not by the number of epochs or batch size, but by the fact that most of the network remains fixed to ImageNet representations. Increasing training duration further without extending unfreezing consumes GPU time without clinically relevant progress in PR-AUC, which justified moving to Steps 10 and 11.
+
+\subsection{Step 10, Unfreezing Two Backbone Blocks}
+
+Step 10 unfroze two blocks in \texttt{model.features} instead of only the final stage, using the same configuration as Step 9 (256 px, head 3, fine-tune 5). PR-AUC increased to 0,874 ($\Delta = +0{,}003$), with a negligible increase in run time (132 min).
+
+The gain is small but consistent: adaptation of one additional block enables a finer representation of textures that distinguish IDC from stroma, although most low-level filters remain frozen. Step 10 shows that the scope of unfreezing, rather than fine-tuning learning rate or number of epochs, becomes the dominant factor after the plateau around 0,871. This was the bridge to full unfreezing in Step 11.
+
+\subsection{Step 11, Full Backbone Unfreezing}
+
+Step 11 unfroze all eight blocks of the ConvNeXt-Tiny backbone, with batch 16 and gradient accumulation (2 steps) due to VRAM limitations. PR-AUC jumped to 0,900 $\pm$ 0,015 ($\Delta = +0{,}029$ relative to Step 9, $+0{,}067$ relative to linear 256 px), with ROC-AUC 0,954 and accuracy 0,891.
+
+This is the largest jump in the entire project and the key finding for the model: IDC detection on H\&E samples requires adaptation of the full spectrum of representations, from low-level staining and texture patterns to high-level invasion morphology. While most of the backbone was frozen, the model could fine-tune only the final block and remained near the plateau. Full unfreezing enabled the ImageNet prior to be redirected toward the histopathology domain without loss of training stability (the backbone learning rate of $2 \times 10^{-5}$ and automatic \texttt{pos\_weight} were retained).
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+
+    \begin{tabular}{l c c c c c}
+\toprule
+Step & Unfreezing & PR-AUC & ROC-AUC & Accuracy & Time (min) \\
+\midrule
+9 & last stage & 0,871 $\pm$ 0,014 & 0,941 $\pm$ 0,007 & 0,872 $\pm$ 0,007 & 128 \\
+10 & 2 blocks & 0,874 & 0,942 & 0,873 & 132 \\
+11 & full backbone & 0,900 $\pm$ 0,015 & 0,954 $\pm$ 0,009 & 0,891 $\pm$ 0,011 & 228 \\
+\bottomrule
+\end{tabular}
+    \caption{Step 9, 10, and 11, impact of unfreezing scope (256 px input, head 3, fine-tuning 5).}
+    \label{tab:unfreeze}
+
+    
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \small
+    
+    \begin{tabular}{c c c c c c}
+        \toprule
+        Fold & 0 & 1 & 2 & 3 & 4 \\
+        \midrule
+        PR-AUC (Step 11) & 0,902 & 0,871 & 0,905 & 0,917 & 0,903 \\
+        PR-AUC (Step 9)  & 0,877 & 0,844 & 0,876 & 0,882 & 0,877 \\
+        \bottomrule
+    \end{tabular}
+    \caption{PR-AUC by validation fold, Step 11 versus Step 9.}
+    \label{tab:korak11_fold}
+
+    \end{table}
+
+Validation fold 1 remained the weakest (0,871), but was substantially better than in Step 9 (0,844) (Table~\ref{tab:korak11_fold}). The best checkpoints were generally in the first two fine-tuning epochs (Table~\ref{tab:korak11_epoha}), confirming that later epochs mildly overfit to the training fold; therefore, the protocol uses \texttt{best\_tag}, not the last epoch.
+
+\begin{table}[H]
+    \centering
+    \small
+    
+    \begin{tabular}{l c c c c}
+        \toprule
+        Checkpoint & PR-AUC & ROC-AUC & Accuracy & F1 \\
+        \midrule
+        Init & 0,241 & 0,422 & 0,467 & 0,305 \\
+        Head training 3 & 0,845 & 0,933 & 0,857 & 0,771 \\
+        Fine-tune 1 & 0,897 & 0,953 & 0,891 & 0,814 \\
+        Fine-tune 2 & 0,898 & 0,955 & 0,894 & 0,819 \\
+        Fine-tune 3 & 0,894 & 0,953 & 0,889 & 0,816 \\
+        Fine-tune 4 & 0,889 & 0,949 & 0,892 & 0,815 \\
+        Fine-tune 5 & 0,879 & 0,947 & 0,889 & 0,811 \\
+        Final (best ckpt) & 0,900 & 0,954 & 0,891 & 0,817 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Metric evolution across epochs, Step 11, mean over 5 folds.}
+    \label{tab:korak11_epoha}
+
+    \end{table}
+
+Table~\ref{tab:korak11_epoha} shows that the fourth and fifth fine-tuning epochs do not improve the result: the model generalizes best on IDC samples earlier in the fine-tuning phase, before it begins adapting to training-specific variations in staining and slide preparation.
+
+\section{ConvNeXt-Small (Step 12)}
+
+After Step 11, further hyperparameter fine-tuning on ConvNeXt-Tiny would yield very small differences: learning rate, number of epochs, and loss weights were already near a plateau, and each new attempt consumed hours of GPU time for gains within validation noise ($\Delta$ \gls{prauc} often $< 0{,}003$). Instead of exhaustive fine-tuning of the same architecture, the experiment dimension was changed: apply the \emph{same} methodology to a \emph{larger} network from the same family and see whether model capacity brings measurable, not merely marginal, progress.
+
+ConvNeXt-Small (Step 12) uses an identical protocol to Step 11: 256 px resolution, three head epochs, five fine-tuning epochs, full backbone unfreezing, natural training set, and patient-level 5-fold validation. The only systematic difference is architecture: more parameters and richer representations. Due to the larger model, batch 8 with accumulation 4 (effective batch 32) was used.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+
+    \begin{tabular}{l c c c}
+\toprule
+Metric & Step 11 (Tiny) & Step 12 (Small) & $\Delta$ \\
+\midrule
+PR-AUC & 0,900 $\pm$ 0,015 & 0,903 $\pm$ 0,015 & +0,003 \\
+ROC-AUC & 0,954 $\pm$ 0,009 & 0,956 $\pm$ 0,008 & +0,002 \\
+Accuracy & 0,891 $\pm$ 0,011 & 0,883 $\pm$ 0,013 & $-$0,009 \\
+Recall & 0,855 $\pm$ 0,046 & 0,903 $\pm$ 0,024 & +0,048 \\
+Precision & 0,785 $\pm$ 0,032 & 0,743 $\pm$ 0,032 & $-$0,043 \\
+F1 & 0,817 $\pm$ 0,018 & 0,814 $\pm$ 0,017 & $-$0,003 \\
+Time (min) & 228 & 542 & +314 \\
+\bottomrule
+\end{tabular}
+    \caption{Comparison of Step 11 (ConvNeXt-Tiny) and Step 12 (ConvNeXt-Small).}
+    \label{tab:small_vs_tiny}
+
+
+\end{table}
+
+Step 12 achieves the highest \gls{prauc} in the project (0,903), but the difference from Step 11 is only 0,003, within per-fold standard deviation ($\approx$ 0,015). The Small model consumes about 2,4 times more time. The error profile changes: higher recall (+0,048) and lower precision ($-$0,043) at threshold 0,5; Small more often marks samples as IDC-positive.
+
+In summary, the larger architecture under the same protocol provides a small, almost marginal gain in \gls{prauc}, with substantially higher computational cost. This confirms the rationale for shifting focus after Step 11 from further fine-tuning of the Tiny model to evaluating model capacity, rather than endless hyperparameter tuning.
+
+\section{Overall Comparative Ranking}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\small
+
+    \begin{tabular}{l c c c c}
+\toprule
+Method & Res. & PR-AUC & ROC-AUC & Accuracy \\
+\midrule
+Linear SVM + weights & 128 & 0,839 & 0,926 & 0,870 \\
+Linear GPU, natural & 256 & 0,833 & 0,921 & 0,865 \\
+CNN lightweight fine-tuning & 128 & 0,857 & 0,934 & 0,862 \\
+Step 9 (Tiny, last stage) & 256 & 0,871 & 0,941 & 0,872 \\
+Step 11 (Tiny, full fine-tuning) & 256 & 0,900 & 0,954 & 0,891 \\
+        Step 12 (Small, full fine-tuning) & 256 & 0,903 & 0,956 & 0,883 \\
+\bottomrule
+\end{tabular}
+    \caption{Comparative ranking of methods (patient-level 5-fold CV, natural validation).}
+    \label{tab:ljestvica}
+
+
+\end{table}
+
+Table~\ref{tab:ljestvica} summarizes key points of the research. Relative to the best linear result (0,833), Step 11 achieves +0,067 and Step 12 +0,070 \gls{prauc}. Relative to Step 9 (0,871), full unfreezing in Step 11 brings +0,029.
+
+\section{Variability Across Folds}
+
+Across all experiments, validation fold 1 is consistently the weakest. A comparison of per-fold PR-AUC for Step 2 and Step 11 is given in Table~\ref{tab:fold_k2_k11}.
+
+\begin{table}[H]
+    \centering
+    \small
+    
+    \begin{tabular}{c c c c c c}
+        \toprule
+        Fold & 0 & 1 & 2 & 3 & 4 \\
+        \midrule
+        PR-AUC (Step 2)  & 0,874 & 0,838 & 0,877 & 0,882 & 0,874 \\
+        PR-AUC (Step 11) & 0,902 & 0,871 & 0,905 & 0,917 & 0,903 \\
+        \bottomrule
+    \end{tabular}
+    \caption{PR-AUC by validation fold, Step 2 versus Step 11.}
+    \label{tab:fold_k2_k11}
+
+    \end{table}
+
+On fold 1, Step 11 achieves 0,871, substantially better than Step 2 (0,838), but still the weakest among the five folds.
+
+Per-fold standard deviations are around 0,014--0,020 for \gls{prauc}, which is expected for patient-level validation on medical data with 279 patients. Such variability emphasizes the importance of reporting mean and spread across all folds, not only the best individual fold.
+
+\subsection{Deviation of Fold 1}
+
+Possible causes of weaker performance on fold 1 include: (i) specific distribution of IDC morphology among patients in that subset; (ii) differences in staining quality or sample-preparation quality within slides of those patients; (iii) a larger share of borderline samples with ambiguous labels. Without additional clinical patient metadata, these hypotheses cannot be confirmed, but the consistency of the pattern across multiple independent experiments supports a structural fold difference rather than random fluctuation.
+
+Analysis of metric evolution across epochs (Init $\rightarrow$ head training $\rightarrow$ fine-tuning) on a representative fold shows that \gls{prauc} grows most during the fine-tuning phase, and that the best checkpoint is often not the last epoch, which justifies tracking \texttt{best\_tag} per fold instead of automatically taking the last epoch.
+
+Overall, the experimental results show clear progression: linear track $\rightarrow$ lightweight fine-tuning $\rightarrow$ Steps 1--9 $\rightarrow$ Step 11 (0,900) $\rightarrow$ Step 12 (0,903). The largest jump comes from full backbone unfreezing, not from further hyperparameter tuning on the same architecture.

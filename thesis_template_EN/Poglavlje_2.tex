@@ -1,0 +1,264 @@
+﻿\chapter{Dataset}
+\label{ch:skup}
+
+\section{Dataset Origin and Selection}
+
+This thesis uses a publicly available breast histopathology image dataset published on Kaggle under the name \textit{Breast Histopathology Images} \cite{mooney2018kaggle}. The dataset was published by Paul Timothy Mooney and is one of the most frequently used resources for developing and comparing \gls{idc} detection methods at the image sample level \cite{zhao2022histopathology,litjens2017survey}.
+
+The selection of this dataset is justified on several grounds. First, it represents a realistic medical problem with a large number of samples, enabling statistically meaningful model evaluation \cite{spanhol2016breast,cruz2014accurate,zhao2022histopathology}. Second, the dataset is publicly available, which supports research reproducibility and comparison with prior literature. Third, the label structure (presence versus absence of IDC in a sample) directly matches the binary classification task at the core of this thesis.
+
+It is important to emphasize that the dataset used does not replace clinical diagnosis and does not contain all information used by pathologists in routine practice (e.g.\ whole-slide context, immunohistochemistry, patient clinical context). It is a research resource intended for algorithm development and evaluation at the image sample level.
+
+\section{Description of the Original Kaggle Dataset}
+
+\subsection{General Properties}
+
+According to the official description on Kaggle, the original dataset consists of 162 whole-mount slide images of breast cancer specimens scanned at 40$\times$ magnification. From these digitized breast histopathology slides stained with hematoxylin and eosin (H\&E), 277\,524 image samples of size 50$\times$50 pixels were extracted: 198\,738 IDC-negative and 78\,786 IDC-positive. The dataset additionally includes:
+\begin{itemize}
+    \item 279 patients (patient identifier linked to directory structure in the original data organization);
+    \item two classes: \texttt{class0} (without IDC) and \texttt{class1} (with IDC);
+    \item samples in RGB format.
+\end{itemize}
+
+The prevalence of the positive class in the full dataset is 28,39\,\% (78\,786 of 277\,524 samples), meaning that most samples are negative. This distribution reflects natural imbalance: in real tissue, a substantial portion of slide area does not contain invasive carcinoma, although pathologists must reliably identify smaller but clinically critical malignant regions.
+
+\subsection{Label Generation Method}
+
+Class labels in the dataset are defined at the sample level: each sample is classified as belonging to class \texttt{0} (without IDC) or class \texttt{1} (with IDC). In practice, such labels often arise from extracting samples from larger slide regions under an assumption of local content homogeneity within a small window. This assumption is not always perfectly satisfied: at lesion boundaries, samples with borderline content may appear, introducing label noise and making model learning more difficult \cite{bandi2018from}.
+
+\subsection{File Naming Convention}
+
+Each PNG filename encodes the patient identifier, crop coordinates on the whole slide, and the class label. The general format is:
+\begin{center}
+\texttt{<patient\_id>\_x<x>\_y<y>\_class<c>.png}
+\end{center}
+\noindent
+For example, \texttt{10253\_idx5\_x1351\_y1101\_class0.png}. Here \texttt{10253\_idx5} is the patient identifier (\texttt{patient\_id}), \texttt{x1351} and \texttt{y1101} are the coordinates of the top-left corner of the sample on the scanned slide, and \texttt{class0} is the class label: \texttt{0} for non-IDC samples and \texttt{1} for IDC-positive samples.
+
+\subsection{Sample Morphology and Tissue Structure at the Microscopic Level}
+
+Each input sample in the dataset represents a small sample from an H\&E-stained breast slide. At this scale, three types of information are relevant: cell arrangement, tissue architecture, and the relationship between epithelial structures and the surrounding stroma \cite{gurcan2009histopathological,robbins2021pathologic}. In IDC assessment, the pathologist does not examine an individual pixel, but the sample as a whole: nuclear shape and size, regularity of ductal structures, stromal tissue density, and the presence of infiltrative cell clusters \cite{robbins2021pathologic,elmore2015concordance}.
+
+In negative samples (\texttt{class0}), more regular architecture often predominates: ductal or stromal structures are visible without clear signs of invasive growth. Stromal regions are usually more fibrous and less cellularly dense, while epithelial components, when present, often retain more regular shape and more uniform nuclear size \cite{robbins2021pathologic}. In some samples, empty areas or adipose tissue dominate, which can also be typical of benign slide regions.
+
+In positive samples (\texttt{class1}), irregular epithelial cell clusters infiltrating the stroma are more typical. Malignant cells often show larger and pleomorphic nuclei, more irregular arrangement, and loss of orderly ductal organization \cite{robbins2021pathologic,gurcan2009histopathological,elmore2015concordance}. The invasive pattern is recognized by epithelial groups not confined within clearly defined structures, but spreading through surrounding tissue \cite{cruz2014accurate,cruz2017extent}. However, substantial visual variability also exists within the positive class: one sample may contain a dense lesion, another only the lesion boundary, or a mixture of tumor cells and stroma.
+
+\begin{figure}[H]
+    \centering
+    \small \texttt{class0}: without IDC
+
+    \vspace{0.4em}
+    \noindent
+    \includegraphics[width=0.19\linewidth]{class_zero/8957_idx5_x1151_y751_class0.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_zero/9123_idx5_x151_y2251_class0.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_zero/8865_idx5_x401_y1451_class0.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_zero/8957_idx5_x1301_y651_class0.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_zero/8865_idx5_x801_y1351_class0.png}\hfill\null
+
+    \vspace{0.8em}
+    \small \texttt{class1}: with IDC
+
+    \vspace{0.4em}
+    \noindent
+    \includegraphics[width=0.19\linewidth]{class_one/10299_idx5_x551_y1701_class1.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_one/13401_idx5_x1401_y1701_class1.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_one/8867_idx5_x901_y1351_class1.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_one/8975_idx5_x1251_y1551_class1.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_one/9322_idx5_x2601_y1201_class1.png}\hfill\null
+    \caption[Examples of samples without and with IDC]{Examples of histopathology samples from the \texttt{IDC\_regular\_ps50\_idx5} dataset \cite{mooney2018kaggle}. Top row: five negative samples; bottom row: five positive samples with IDC.}
+    \label{fig:uzorci_primjer}
+\end{figure}
+
+Figure~\ref{fig:uzorci_primjer} shows five representative samples for each class. Comparison of rows indicates that class differences are not always obvious at first glance, especially when a sample contains only partial morphological signs or when sectioning and staining artifacts are present. This is precisely why binary classification at the small-sample level is challenging both for human observers without medical training and for computational models.
+
+It is important to emphasize that the model in this thesis does not receive explicit cell segmentation or manually engineered morphological features. Learning is performed on the whole sample as input, and the \gls{cnn} autonomously learns representations useful for class differentiation. Nevertheless, the clinical and biological meaning of the task remains tied to recognition of the same structural differences that pathologists assess at the microscopic level.
+
+\subsection{Organization of Source Data}
+
+In the original Kaggle distribution, data are organized by patient identifier and class. For this research, a locally prepared and standardized version of the dataset was used, denoted \texttt{IDC\_regular\_ps50\_idx5}, which preserves the same number of samples and the same label semantics, but with a clear directory hierarchy suitable for an automated training pipeline.
+
+\section{Local Dataset Version: IDC\_regular\_ps50\_idx5}
+
+\subsection{Directory Structure}
+
+In experiments, the dataset is located in a root directory passed to training scripts via the environment variable \texttt{IDC\_DATASET\_PATH}. The structure is as follows:
+
+\begin{verbatim}
+IDC_regular_ps50_idx5/
+  <patient_id>/
+    .../class0.png   --> label 0 (without IDC)
+    .../class1.png   --> label 1 (with IDC)
+\end{verbatim}
+
+Each \texttt{patient\_id} represents one unique patient, i.e.\ one group of related samples sharing the same biological and technical context (same slide, similar staining, same scan source). This organization is crucial for subsequent patient-level validation, preventing samples from the same patient from appearing simultaneously in both training and validation sets.
+
+\subsection{Summary of Statistical Properties}
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.25}
+    \centering
+    \begin{tabular}{l l}
+        \toprule
+        Property & Value \\
+        \midrule
+        Name (local version) & \texttt{IDC\_regular\_ps50\_idx5} \\
+        Source & Kaggle: Breast Histopathology Images \cite{mooney2018kaggle} \\
+        Data type & Breast histopathology samples (H\&E) \\
+        Number of WSI & 162 (scanned at 40$\times$) \\
+        Number of images & 277\,524 \\
+        Negative samples (IDC$-$) & 198\,738 \\
+        Positive samples (IDC$+$) & 78\,786 \\
+        Number of patients & 279 \\
+        Classes & \texttt{class0} (without IDC), \texttt{class1} (with IDC) \\
+        IDC prevalence & 28,39\,\% \\
+        Original sample size & 50$\times$50 px \\
+        Size in experiments & 128 / 224 / 256 px (resize) \\
+        \bottomrule
+    \end{tabular}
+    \caption{Core properties of the dataset used.}
+    \label{tab:skup_svojstva}
+\end{table}
+
+Table~\ref{tab:skup_svojstva} summarizes the main properties of the dataset used in all experiments. The local version retains the original sample count and class prevalence of the Kaggle release, while organizing files by patient identifier so that patient-level cross-validation can be applied consistently. The table also records that experimental inputs are resized beyond the native 50$\times$50 resolution, which is relevant when interpreting both linear probing and fine-tuning results later in the thesis.
+
+\subsection{Image Preparation for the Model}
+
+Although original samples are 50$\times$50 pixels, the machine learning pipeline applies resizing to higher resolutions (128$\times$128, 224$\times$224, or 256$\times$256 pixels), depending on the experiment phase. This procedure is common in transfer learning with pretrained \gls{cnn} models trained on larger input dimensions. Interpolation during upscaling may partially reduce fine microstructural detail, but in practice it often improves discrimination due to better architectural compatibility and higher input resolution \cite{janowczyk2016deep,litjens2017survey}.
+
+Intensity normalization is performed using standard ImageNet channel means and standard deviations for R, G, and B channels, which is standard practice when using pretrained \texttt{torchvision} models.
+
+\subsection{Data Splitting for Experiments}
+
+To enable reliable model comparison and prevent information leakage between training and validation, the full \texttt{IDC\_regular\_ps50\_idx5} dataset is structured for five-fold cross-validation at patient level. This procedure is performed once before all experiments, and the result is a fixed split table loaded in all subsequent runs, thereby ensuring full reproducibility.
+
+\subsection{Requirements for the Validation Split}
+
+The evaluation split had to satisfy three simultaneous requirements:
+
+\begin{enumerate}
+    \item patient-level separation: all samples of one patient must be either in training or in validation within one iteration, never in both sets at once;
+    \item class stratification: ratio of positive and negative samples in each validation fold must remain close to global IDC prevalence (28,39\,\%);
+    \item reproducibility: the same split must be reproducible on another computer and in later experiments.
+\end{enumerate}
+
+Random sample-level splitting does not satisfy the first requirement: samples from the same patient can easily end up in both training and validation, yielding unrealistically high metrics. Standard \texttt{StratifiedKFold} from \texttt{scikit-learn} \cite{pedregosa2011sklearn} applied by samples satisfies the second requirement but not the first. \texttt{GroupKFold} from the same library, grouped by patient, prevents leakage but does not guarantee balanced class ratios across folds. Therefore, \texttt{StratifiedGroupKFold} from \texttt{scikit-learn} is selected, combining grouping by \texttt{patient\_id} and stratification by \texttt{target} label.
+
+Five-fold cross-validation was applied in this thesis: the full dataset was divided into five parts (folds), and the model is trained and evaluated five times. In each iteration, one fold is used exclusively for validation, while the remaining four folds form the training set; in that iteration, the model never sees samples from the validation fold. After five iterations, every sample (and every patient) has appeared in validation exactly once. The final result for an experiment is the mean of the metrics (e.g.\ \gls{prauc}) and their standard deviation across all five validation folds. The reason for not using a separate fixed test set is explained in Section~\ref{sec:bez_test_skupa}.
+
+\subsection{Absence of a Separate Test Set}
+\label{sec:bez_test_skupa}
+
+In a conventional machine learning setup, data are divided into three parts: training (parameter learning), validation (hyperparameter and model selection), and testing (a final, one-time assessment on data the model has never seen). In this thesis, training and validation sets exist within each cross-validation iteration, but there is no third, permanently reserved test set.
+
+This choice is justified by several reasons:
+
+\begin{enumerate}
+    \item \textbf{Limited number of patients.} Although the dataset contains 277\,524 samples, they originate from only 279 patients. Evaluation must be performed at the patient level: all samples from one patient remain in the same fold. If a fixed test set were additionally reserved (e.g.\ 20\,\% of patients), less data would remain for training and rotating validation within the remaining 80\,\%, reducing the reliability of the estimate and the stability of model comparisons.
+    \item \textbf{Maximum use of available data.} Five-fold cross-validation allows every observation to serve once for validation and four times for training. The final metric (mean $\pm$ standard deviation across five folds) provides a more robust picture of performance than a single fixed test split based on a small number of patients \cite{bandi2018from,bejnordi2017diagnostic}.
+    \item \textbf{One public dataset without an external cohort.} Only the Kaggle dataset \texttt{IDC\_regular\_ps50\_idx5} is available. There is no independent dataset from another hospital, scanner, or staining protocol that could serve as a genuine external test. A fixed internal test set would merely be an additional reserve from the same dataset, rather than evidence of generalization to new data.
+    \item \textbf{Scope of the research.} The thesis focuses on comparing architectures, training regimes, and fine-tuning protocols within the same reproducible evaluation framework. The objective is not clinical validation of a finished production model, but a systematic assessment of methods using the available research resource.
+\end{enumerate}
+
+Consequently, all metrics in this thesis should be interpreted as patient-level cross-validation estimates, not as final results on a completely independent test set. This is an important limitation discussed in Chapter~\ref{ch:rasprava}. The next logical step toward practical application would be external validation on a dataset from another institution, potentially with a separate test set collected independently of the development process.
+
+\subsection{Split Generation Pipeline}
+
+The split is generated by script \texttt{src/data/split.py} from the public project repository \cite{golubovic2026idc}. The procedure is executed in four steps:
+
+\begin{enumerate}
+    \item Recursive directory scan using pattern \texttt{**/*.png} within the dataset root specified by environment variable \texttt{IDC\_DATASET\_PATH}.
+    \item Metadata table construction: for each image, the path provides \texttt{patient\_id} (directory name two levels above file), \texttt{target} (0 if filename contains \texttt{class0.png}, 1 if \texttt{class1.png}), and full \texttt{path}.
+    \item Application of \texttt{StratifiedGroupKFold} with parameters \texttt{n\_splits=5}, \texttt{shuffle=True}, and \texttt{random\_state=42}. The algorithm assigns each sample a fold number 0--4 so patients remain fully contained within one fold and IDC prevalence per fold stays approximately equal.
+    \item Storage of results in CSV file \texttt{breast\_cancer\_5fold\_patient\_splits.csv} at the project root.
+\end{enumerate}
+
+After generation, the script automatically checks leakage: for each fold $i$, it computes the intersection between patients in validation fold $i$ and patients in the training set (all remaining folds). The intersection must be empty; otherwise, a warning is printed. In the final split, no patient leakage between training and validation was observed.
+
+\subsection{Structure of the Split File}
+
+The file \texttt{breast\_cancer\_5fold\_patient\_splits.csv} contains one row per image sample and four columns:
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.2}
+    \centering
+    \begin{tabular}{l l}
+        \toprule
+        Column & Meaning \\
+        \midrule
+        \texttt{path} & Full path to sample PNG file \\
+        \texttt{patient\_id} & Patient identifier (group for \texttt{GroupKFold}) \\
+        \texttt{target} & Class label: 0 (without IDC) or 1 (with IDC) \\
+        \texttt{fold} & Validation fold number (0--4) to which sample belongs \\
+        \bottomrule
+    \end{tabular}
+    \caption{Columns in the fold split file.}
+    \label{tab:csv_stupci}
+\end{table}
+
+Overall, the table contains 277\,524 rows and 279 unique \texttt{patient\_id} values. Validation folds contain between 52 and 60 patients and between 52\,771 and 56\,743 samples (Table~\ref{tab:cv_shema}); the ratio of IDC-positive samples per fold remains close to global dataset prevalence (28,39\,\%).
+
+\subsection{Training and Validation Sets in One Iteration}
+
+For each fold index $k \in \{0,1,2,3,4\}$, the experimental pipeline defines:
+
+\begin{itemize}
+    \item validation set: all samples with \texttt{fold} = $k$ (including all samples of patients assigned to that fold);
+    \item training set: all samples with \texttt{fold} $\neq k$.
+\end{itemize}
+
+Thus, in one iteration validation includes 52--60 patients and 52\,771--56\,743 samples, depending on the fold; training uses the remaining 219--227 patients and 220\,781--224\,753 samples. Across five iterations, the validation role rotates so each patient appears in validation exactly once and in training four times (in different combinations with other patients).
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{c c c c c}
+        Iteration & Validation fold & Training folds & Samples in val. & Patients in val. \\
+        \midrule
+        1 & 0 & 1, 2, 3, 4 & 56\,743 & 60 \\
+        2 & 1 & 0, 2, 3, 4 & 52\,771 & 55 \\
+        3 & 2 & 0, 1, 3, 4 & 56\,612 & 52 \\
+        4 & 3 & 0, 1, 2, 4 & 56\,675 & 60 \\
+        5 & 4 & 0, 1, 2, 3 & 54\,723 & 52 \\
+    \end{tabular}
+    \caption[Five-fold validation schema]{Schema of five-fold cross-validation: in each iteration one fold is used for validation, while the remaining four form training. \texttt{StratifiedGroupKFold} assigns whole patient groups, not individual samples.}
+    \label{tab:cv_shema}
+\end{table}
+
+\subsection{Natural Validation and Training Set Variants}
+
+In all experiments, the validation set keeps natural class prevalence (28,39\,\% IDC). This also holds when, in selected trials, the training set is intentionally balanced by undersampling the majority class to 50/50: validation is still performed on the imbalanced set so that \gls{prauc} and other metrics reflect performance under conditions closer to real disease prevalence.
+
+Balancing of the training set is performed exclusively within training-fold boundaries by function \texttt{balance\_train\_dataframe} in module \texttt{experiments/lib/balance.py}: equal numbers of positive and negative training samples are randomly selected using a fixed random seed (\texttt{random\_state=42}, a conventional reproducible choice in Python tooling). The validation fold is never altered by this procedure. This isolates the effect of training-data distribution from the effect of loss-function weighting, a key distinction relative to earlier experiments with \texttt{class\_weight=balanced}.
+
+\subsection{Reference Point for All Experiments}
+
+The file \texttt{breast\_cancer\_5fold\_patient\_splits.csv} was generated once before experiments started and is only loaded thereafter in all later runs. This practice ensured that comparisons among architectures, training regimes, resolutions, and fine-tuning configurations were not confounded by split changes. Every new experiment uses the same folds, the same validation patients, and the same natural prevalence; the only variable factor is the learning method.
+
+\section{Dataset Challenges}
+
+Public datasets enable rapid model development but simultaneously impose methodological challenges that must be explicitly considered when interpreting results in this thesis.
+
+\subsection{Class Imbalance}
+
+With 28,39\,\% positive and 71,61\,\% negative samples, the dataset is moderately imbalanced. A model minimizing standard loss without additional measures may achieve high accuracy by classifying most samples as negative, while IDC detection performance remains unsatisfactory \cite{litjens2017survey}.
+
+Therefore, evaluation emphasizes \gls{rocauc} and \gls{prauc}, together with additional operational metrics (precision, recall, F1-score) at a fixed decision threshold. In \gls{cnn} training, positive class weighting in BCE loss (\texttt{pos\_weight}) is used, derived from class ratio in the training fold.
+
+\subsection{Within-Patient Sample Dependence}
+
+Samples belonging to the same patient are not statistically independent: they share the same slide, stain characteristics, tissue density, and sample preparation procedure. If samples are randomly split without patient grouping, data leakage occurs: the model may indirectly recognize patients rather than IDC morphology, resulting in unrealistically optimistic metrics \cite{bandi2018from}.
+
+The split was created using \texttt{StratifiedGroupKFold} from the \texttt{scikit-learn} library. This cross-validation method simultaneously satisfies two rules. First, \emph{grouping}: all samples from the same patient (\texttt{patient\_id}) must remain in the same fold, either all in training or all in validation within a given iteration. Second, \emph{stratification}: the ratio of positive to negative samples in each fold remains close to the global ratio (28,39\,\% IDC). This prevents information leakage between training and validation while preserving representative prevalence during evaluation. This thesis uses $k=5$ folds.
+
+\subsection{Limited Sample Context}
+
+An image sample of size 50$\times$50 pixels (or even 256$\times$256 after resizing) covers only a small part of the slide. The model has no direct access to broader tissue architecture, neighboring lesions, or carcinoma distribution at WSI level. Consequently, sample-level classification performance cannot be directly equated with performance of a whole-slide detection system \cite{cruz2014accurate,cruz2017extent,litjens2017survey,veta2019predicting,bejnordi2017diagnostic}.
+
+\subsection{Staining and Technical Variability}
+
+Histopathology images are subject to variations in staining, sharpness, illumination, and sectioning artifacts. Models trained in one distributional setting may be sensitive to changes in scanner, laboratory, or staining protocol. Advanced stain normalization was not applied in this thesis. No augmentation was used in the linear track; in the CNN fine-tuning track, minimal geometric augmentation was applied to the training set (horizontal flipping and rotation by up to 5°), while the validation set remained free of such transformations.
+
+\subsection{Label Noise and Borderline Cases}
+
+As with many datasets extracted from WSI regions, borderline samples at lesion edges are possible, where class assignment is ambiguous. Such samples increase label noise and may degrade performance, particularly on precision-sensitive metrics. This fact further justifies use of robust metrics and patient-level validation instead of simple random splitting.
+
+The dataset used is based on a publicly available Kaggle collection of breast histopathology images with binary \gls{idc} presence labels. The local version \texttt{IDC\_regular\_ps50\_idx5} contains 277\,524 samples and 279 patients, with natural IDC prevalence of 28,39\,\%. Class imbalance, within-patient sample dependence, and limited context of an individual sample are key challenges shaping the experimental protocol and result interpretation in this thesis. The five-fold split was generated once by script \texttt{src/data/split.py} using \texttt{StratifiedGroupKFold} from \texttt{scikit-learn}, with grouping by \texttt{patient\_id} and class stratification. In each cross-validation iteration, one fold serves as validation with natural prevalence and the remaining folds as training; no separate fixed test set was used. This split is stored in \texttt{breast\_cancer\_5fold\_patient\_splits.csv} and shared across all experiments described in the next chapter. The full source code of the experimental pipeline is publicly available \cite{golubovic2026idc}. A detailed description of model architectures, loss functions, and training protocol on this split dataset is provided in Chapter~\ref{ch:metode}.

@@ -1,0 +1,39 @@
+\chapter{Zaključak}
+\label{ch:zakljucak}
+
+U ovom radu istražena je automatizirana detekcija invazivnog duktalnog karcinoma na histopatološkim slikovnim uzorcima pomoću dubokih konvolucijskih mreža. Projekt je započet kao edukativni uvod u strojno učenje na realnom medicinskom problemu, a prerastao je u strukturirano istraživanje s jasnim protokolom patient-level 5-fold unakrsne validacije i reproducibilnim eksperimentalnim okvirom.
+
+\section{Postignuti rezultati}
+
+Glavni metodološki doprinos jest dosljedna evaluacija na razini pacijenta uz \texttt{StratifiedGroupKFold} podjelu, što sprječava curenje informacija i daje realističniju procjenu generalizacije nego slučajno miješanje uzoraka. Skup \texttt{IDC\_regular\_ps50\_idx5} s 277\,524 uzorka i 279 pacijenata podijeljen je u pet foldova jednokratnom skriptom; ta je podjela korištena u svim eksperimentima bez iznimke.
+
+Usporedbom šest pretreniranih \gls{cnn} arhitektura u linearnom režimu utvrđeno je da ConvNeXt-Tiny daje najbolje reprezentacije za zadani skup podataka. Mentorski zahtijevana analiza prirodnog naspram uravnoteženog trening skupa pokazala je da prirodni trening skup dosljedno nadmašuje undersampling na 50/50 pri validaciji s prirodnom prevalencijom IDC-a (28{,}39\,\%), za svih šest backboneova. Test rezolucije na ConvNeXt-Tiny potvrdio je da povećanje ulaza s 128 na 224/256 piksela poboljšava zamrznute embeddinge, uz opadajući povrat između 224 i 256.
+
+Prijelaz s linearnog pristupa na duboki fine-tuning donio je kvalitativan skok. Lagani fine-tuning (\gls{prauc} 0,857) nadmašio je linearni rezultat (0,833). Kronološki koraci optimizacije (Koraci 1--9) doveli su do \gls{prauc} 0,871 pri odmrzavanju samo zadnje faze. Korak 11 --- potpuno odmrzavanje ConvNeXt-Tiny --- postigao je \gls{prauc} 0,900. Korak 12 testirao je ConvNeXt-Small na istom protokolu jer daljnji fine-tuning na Tiny modelu više nije obećavao značajan napredak; Small je postigao \gls{prauc} 0,903 (+0,003), uz 2,4× duže treniranje.
+
+\section{Odgovor na cilj istraživanja}
+
+Konačni odgovor: najbolji \gls{prauc} postiže Korak 12 (ConvNeXt-Small, 0,903); praktičniji kompromis je Korak 11 (ConvNeXt-Tiny, 0,900, oko 2,4 puta kraće treniranje). Oba značajno nadmašuju linearni baseline (0,833).
+
+U odnosu na linearni rezultat, Korak 11 postiže +0,067 \gls{prauc}; u odnosu na Korak 9 (0,871), potpuno odmrzavanje u Koraku 11 donosi +0,029.
+
+\section{Ključna zapažanja}
+
+Iz provedenog istraživanja mogu se izdvojiti sljedeće poruke relevantne za slične projekte u medicinskoj viziji:
+
+\begin{enumerate}
+    \item Patient-level podjela nije opcionalna --- bez nje metrike na patchevima istog pacijenta postaju nerealno optimistične.
+    \item \gls{prauc} je prikladnija primarna metrika od točnosti za neuravnotežene medicinske zadatke detekcije.
+    \item Prirodni trening skup s prirodnom validacijom često je bolji izbor od undersamplinga na 50/50, ako se neuravnoteženost ne kompenzira u lossu.
+    \item Linearno probiranje arhitektura je koristan i jeftin korak prije skupe optimizacije fine-tuninga.
+    \item Optimizacija hiperparametara na zamrznutoj većini backbonea može doći do platea; pravi skok zahtijeva proširenje opsega učenja.
+    \item Veći model ne garantira proporcionalan dobitak --- Korak 12 nadmašuje Korak 11 za samo 0,003 \gls{prauc} uz 2,4× duže treniranje; odabran je upravo zato što daljnji fine-tuning na Tiny modelu više nije obećavao značajan napredak.
+\end{enumerate}
+
+\section{Ograničenja i budući rad}
+
+Rad ostaje istraživačka evaluacija na jednom javnom skupu uzoraka, a ne klinički validiran sustav. Klasifikacija na razini uzorka ne zamjenjuje pregled cijelog preparata; fiksni prag 0,5 nije optimiziran za klinički workflow; nema vanjske kohorte za potvrdu generalizacije.
+
+Za budući rad prirodni su smjerovi: augmentacija podataka, optimizacija praga odluke, ensembling modela, prostorna analiza na razini preparata te validacija na neovisnim skupovima podataka iz drugih ustanova \cite{campanella2019clinical,madabhushi2016image}. Takvi koraci potrebni su prije razmatranja ikakve kliničke primjene.
+
+Unatoč tim ograničenjima, rad pokazuje da je moguće sustavno, reproducibilno i metodološki korektno istražiti problem detekcije IDC-a pomoću modernih \gls{cnn} arhitektura, te da transfer learning s punim fine-tuningom donosi značajan i mjerljiv dobitak u odnosu na jednostavnije pristupe.

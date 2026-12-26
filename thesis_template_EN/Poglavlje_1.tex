@@ -1,0 +1,286 @@
+\chapter{Introduction}
+\label{ch:uvod}
+
+\section{Research Motivation}
+
+This thesis originated from an independent project initiated at the end of 2025. The research motivation can be summarized through three interrelated components.
+
+\paragraph{Educational motivation.}
+The primary incentive was to learn the fundamentals of machine learning on a specific real-world problem. Instead of abstract examples, the domain of medical image analysis was selected because it covers the complete workflow: data preparation, splitting into training and validation sets, model selection, training, evaluation, and interpretation of results. Through this approach, practical skills in the Python ecosystem, deep learning frameworks, and GPU infrastructure were acquired.
+
+\paragraph{Research motivation.}
+The second component was the potential development of a model that reliably predicts the presence of IDC in an individual image sample. The goal was not a clinical product ready for deployment, but a systematic assessment of how much performance contemporary \gls{cnn} architectures can achieve under a reproducible experimental protocol. Special emphasis was placed on metrics that are relevant in imbalanced settings (Section~\ref{sec:metrike_krivulja}).
+
+\paragraph{Personal motivation.}
+The third motive was becoming familiar with a machine learning domain that the author had not previously studied so deeply. The project enabled entering the topic from the ground up, with gradual adoption of theoretical concepts and their application in an experimental environment. For this reason, the thesis also contains a documented methodological development across multiple phases, which facilitates tracking progress and learning throughout the duration of the project.
+
+\section{Introduction to the Problem Domain}
+
+This thesis is positioned at the intersection of medical histopathology and computational image analysis \cite{fuchs2011computational,gurcan2009histopathological}. The specific problem investigated is the automatic recognition of \gls{idc} in small microscopic breast tissue samples. This task belongs to the broader field of computational pathology, in which the goal is to support or accelerate the diagnostic process through the analysis of digitized slides, without replacing expert medical judgment.
+
+Before moving into the details of machine learning methods, it is necessary to understand the clinical and biological context of the problem. A final breast cancer diagnosis does not arise from a single image or a single algorithm, but from an entire diagnostic chain that includes clinical examination, radiological imaging, tissue sampling, and microscopic analysis. In this chain, the histopathologist has a decisive role: based on stained slides (thin tissue sections prepared on glass, colored with dyes such as hematoxylin and eosin so that cellular and tissue structures become visible under the microscope), tumor type, degree of invasion, and other features that affect treatment are assessed.
+
+At the same time, reviewing a full high-resolution digital slide requires substantial time commitment. A pathologist must systematically inspect a large number of microscopic fields, often organized into smaller image samples that can be processed computationally. It is precisely at this level, that of an individual sample from a slide, that the question investigated in this thesis is posed: can a model reliably distinguish samples with \gls{idc} from those without it, based on morphological patterns visible in the image?
+
+In the following sections, the role of histopathology in breast cancer diagnostics is described first, followed by the disease process itself, \gls{idc}, as the detection target, including morphological features that make the classification task difficult for a computer, yet clinically relevant. Only then does the thesis proceed to machine learning and convolutional neural networks as the technology used in the study.
+
+\section{Breast Cancer and the Role of Histopathology}
+
+Breast cancer is among the most common malignant diseases in women worldwide and represents a major public health issue due to high incidence, diagnostic complexity, and the need for timely treatment initiation \cite{who2020cancer,siegel2020cancer}. In clinical practice, final diagnosis and assessment of tumor biological behavior are based, among other factors, on microscopic examination of breast histopathology slides. The pathologist evaluates cellular morphology, tissue architecture, presence of invasion, and other histological characteristics that together enable differentiation between benign changes and malignant processes \cite{robbins2021pathologic,janowczyk2016deep,elmore2015concordance}.
+
+A \gls{wsi} is a digitized scan of an entire glass histopathology slide at very high magnification. Such a file can contain billions of pixels and cover an area far larger than a single microscopic field of view. For this reason, inspecting an entire \gls{wsi} is demanding even for an experienced pathologist: the expert must systematically move through the slide at multiple zoom levels, review a huge number of microscopic fields, and remain alert over a long period so that small but clinically significant regions are not overlooked. Fatigue, incomplete coverage of the slide, and inter-observer variability therefore remain practical challenges in routine whole-slide review \cite{litjens2017survey,elmore2015concordance,madabhushi2016image,campanella2019clinical,cruz2014accurate}.
+
+In routine practice, pathologists often work with smaller image samples, crops extracted from the \gls{wsi}, that can also be analyzed computationally. This approach enables applying machine learning methods at a local level while maintaining connection with the clinical context of the full slide.
+
+\section{Invasive Ductal Carcinoma}
+
+\subsection{Definition and Clinical Significance}
+
+\gls{idc} is the most common histological subtype of breast carcinoma and accounts for a substantial proportion of all diagnosed cases \cite{robbins2021pathologic,siegel2020cancer}. Unlike \textit{in situ} carcinoma, in which atypical cells remain confined within the ductal basement membrane, \gls{idc} is characterized by invasion of malignant epithelial cells into the surrounding stroma \cite{robbins2021pathologic}. Invasive growth is associated with potential spread to regional lymph nodes and distant organs; therefore, its timely identification is of critical importance for subsequent therapeutic decisions \cite{siegel2020cancer,who2020cancer}.
+
+In routine clinical workflow, suspicion of malignancy may arise from a combination of clinical examination, radiological findings (mammography, ultrasound, magnetic resonance imaging), and biopsy sampling. However, final confirmation and tumor typing remain within the domain of histopathology, where diagnosis and assessment of prognostic factors are established based on such stained histopathology slides \cite{robbins2021pathologic,elmore2015concordance}.
+
+\subsection{Detection and Diagnostic Procedure}
+
+The diagnostic chain in the case of suspected breast cancer usually includes the following steps \cite{robbins2021pathologic,who2020cancer}:
+\begin{enumerate}
+    \item Clinical and radiological assessment: identification of a suspicious lesion and planning of sampling.
+    \item Biopsy or surgical specimen: collection of breast tissue.
+    \item Histopathological processing: fixation, sectioning, staining (most commonly hematoxylin--eosin, H\&E), and preparation of glass slides.
+    \item Microscopic analysis: review of morphology and formulation of diagnosis.
+\end{enumerate}
+
+In the context of this thesis, emphasis is placed on the microscopic level, specifically the automated analysis of image samples belonging to breast slides. The objective is not to replace the pathologist, but to investigate to what extent a computational model can reliably recognize \gls{idc} presence at the level of an individual sample and thereby contribute to understanding the potential of automated support in reviewing large volumes of microscopic data \cite{janowczyk2016deep,bandi2018from,campanella2019clinical}.
+
+\subsection{Recognition of IDC in Histopathological Slides}
+
+Recognition of \gls{idc} is based on the assessment of multiple morphological features that an experienced pathologist integrates into a complete diagnostic picture \cite{robbins2021pathologic,komura2018machine,litjens2016deep,gurcan2009histopathological}. Among the most important are:
+\begin{itemize}
+    \item Architecture: loss of regular ductal organization and emergence of infiltrative structures in the stroma.
+    \item Cytological features: cell enlargement, pleomorphism (variation in cell and nuclear size, shape, and staining within the same sample), and changes in nuclear size and shape relationships.
+    \item Cell--stroma relationship: presence of irregularly distributed epithelial clusters within fibrous or cellular stroma.
+    \item Associated changes: stromal reaction, possible presence of necrosis or lymphocytic infiltrate, depending on context.
+\end{itemize}
+
+At the level of a small image sample (e.g.\ 50$\times$50 or 128$\times$128 pixels), these characteristics may not always appear completely or in clearly separated form. A single sample may contain only a stromal fragment, a lesion boundary, or an area affected by sectioning and staining artifacts. Therefore, binary sample classification is a more challenging task than it may initially seem, especially when models are trained and evaluated on large datasets with natural class imbalance \cite{litjens2017survey,gurcan2009histopathological,cruz2014accurate}.
+
+The study used a dataset in which images are labeled into two categories: without IDC (\texttt{class0}) and with IDC (\texttt{class1}). Visual sample examples and a description of tissue and cellular morphology at the local level are presented in Chapter~\ref{ch:skup}.
+
+The distinction between classes is often nontrivial even for a human observer; diagnostic concordance among pathologists interpreting breast biopsy specimens is imperfect, particularly for borderline lesions \cite{elmore2015concordance}. This further justifies careful evaluation of automated methods for analyzing image samples \cite{janowczyk2016deep,litjens2017survey,cruz2017extent}.
+
+\section{Machine Learning and Technology Used}
+
+After describing the clinical problem and why its automated analysis is challenging, the following sections explain the methods used in this study. The aim is not to provide formal theory, but to explain basic concepts and practical model-building for \gls{idc} detection to a reader without prior domain experience.
+
+\subsection{What Is Machine Learning}
+
+Machine learning is a field of artificial intelligence in which the computer does not receive explicit rules written by humans, but instead derives them from examples. Rather than manually describing what exactly makes an image malignant or benign, the model is provided with a large number of samples with known labels, and during learning the algorithm adjusts its internal parameters to predict correct labels for new, previously unseen samples as accurately as possible.
+
+In this thesis, the setting is supervised learning. This means that for each input sample the true class is known in advance: the sample is either without IDC (\texttt{class0}) or with IDC (\texttt{class1}). The model learns a mapping function from an image to one of these two categories. After training, for a new sample it outputs a prediction, most often as the probability of belonging to the positive class.
+
+The basic workflow in this approach includes:
+\begin{enumerate}
+    \item data collection and preparation (images, labels, split definition);
+    \item selection of model architecture and learning settings;
+    \item training on the training set, during which model parameters are gradually adapted;
+    \item evaluation on a separate set not seen by the model during training;
+    \item interpretation of results and comparison of different configurations.
+\end{enumerate}
+
+It is important to emphasize that the model does not reason in a human manner and does not make a clinical diagnosis. It statistically estimates the probability that a sample belongs to one of the predefined classes based on historical examples.
+
+\subsection{Deep Learning}
+
+Classical machine learning approaches often require manually engineered features, for example color, texture, or structural shape in an image. Deep learning does not define these features explicitly; instead, the model learns them directly from data through multiple layers of nonlinear transformations \cite{litjens2017survey}.
+
+For tasks such as histopathology image analysis, where complex visual patterns at the cellular and tissue levels must be recognized automatically, deep learning enables building models without manually predefined features. Such models are typically implemented as multi-layer neural networks. For image processing, architectures that preserve spatial structure are particularly suitable, namely convolutional neural networks, described in the next section.
+
+\subsection{Convolutional Neural Networks}
+
+A \gls{cnn} is a special type of deep neural network designed for image processing. Before explaining its architecture and individual components, it is necessary to understand what a neural network represents in general and why a standard form of such a network is insufficient for microscopic sample analysis.
+
+A neural network in machine learning is a model composed of consecutive layers of nodes (neurons) connected by parameters that are adapted to data during learning. Each neuron receives input values, multiplies them by weights, sums them, and applies a nonlinear activation function. Information flows through the network layer by layer, and an output is produced at the end; in this thesis, that output is the probability of belonging to one of two classes.
+
+The simplest form of such a network is a fully connected network: every neuron in one layer receives information from all neurons in the previous layer. This architecture is suitable for tabular or vector inputs, but for images it quickly becomes inefficient. A single histopathology sample contains thousands of pixels, so full connectivity would require an extremely large number of parameters. At the same time, each pixel would be considered in isolation, although spatial neighborhood is crucial for image understanding: what matters is the relationship among structures in a local region, rather than the order of pixels in one long sequence.
+
+The notion of convolution in this context denotes local image processing. A small fixed-size filter, i.e.\ a kernel, is positioned over the input and a weighted sum is computed for that local pixel neighborhood. The filter is then shifted to the next position and the process is repeated, constructing an output feature map for the entire image. The key property is that the same filter is used at all locations: parameters are shared, so the network does not need to learn the same pattern separately at each image position. In this way, convolution simultaneously reduces computational requirements and emphasizes recurring visual patterns, for example an edge, color transition, or texture, regardless of where they appear in the sample.
+
+A convolutional neural network differs from a fully connected network precisely in this organization. Instead of globally connecting each input to every neuron, a \gls{cnn} assumes that useful information is local and that the same feature type may appear at different image locations. Early layers typically respond to simple patterns, while deeper layers combine them into more complex representations, from edges and color shades to textures and tissue parts. This hierarchical feature extraction naturally matches the visual nature of histopathology samples, in which class decisions often depend on morphology of small but spatially organized structures.
+
+\begin{figure}[H]
+    \centering
+    \subfloat[Fully connected neural network: each neuron in one layer receives all neurons from the previous layer.]
+    {\label{fig:fc_mreza}\includegraphics[width=0.58\textwidth]{fully_connected_neural_network.png}}
+    \\[0.8em]
+    \subfloat[Typical \gls{cnn} architecture: convolutional and pooling layers extract hierarchical features, and the classification head at the end produces the output.]
+    {\label{fig:cnn_arhitektura}\includegraphics[width=0.95\textwidth]{Typical_cnn.png}}
+    \caption[Comparison of neural architectures]{Comparison of a fully connected neural network and a convolutional neural network. Subfigure~(a) prepared by the author; subfigure~(b) adapted from Wikimedia Commons \cite{wikimedia_typical_cnn}.}
+    \label{fig:usporedba_mreza}
+\end{figure}
+
+Figure~\ref{fig:fc_mreza} illustrates full layer connectivity: each input affects all neurons in the next layer, which for image data leads to a large number of parameters and loss of spatial structure. In contrast, Figure~\ref{fig:cnn_arhitektura} shows a typical \gls{cnn} sequence: the input image passes through a series of convolutional and pooling layers that progressively construct hierarchical features, and only then through fully connected layers to produce a final class decision.
+
+For image analysis, including the histopathology samples in this thesis, the \gls{cnn} has therefore become the standard approach. Owing to local processing, parameter sharing, and hierarchical feature extraction, such networks enable effective modeling of visual patterns relevant for \gls{idc} recognition \cite{janowczyk2016deep,litjens2017survey}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{1D_Convolutional_Neural_Network_feed_forward_example.png}
+    \caption[Example of a convolutional layer]{Example of convolutional layer operation: the filter moves across the input and generates one element of the output feature map at each position. Adapted from Wikimedia Commons \cite{wikimedia_1d_conv}.}
+    \label{fig:konvolucija}
+\end{figure}
+
+In a convolutional layer, the described process is implemented by sliding a small filter across the input and computing a weighted sum of each local region. This builds feature maps from the raw image, for example edges, textures, or cellular shapes. An example forward pass through three consecutive convolutional layers is shown in Figure~\ref{fig:konvolucija}. Although the illustration is one-dimensional, the same principle applies to two-dimensional histopathology samples.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{stride_pair.png}
+    \caption[Effect of stride in convolution]{Effect of stride on convolutional layer output: the filter moves in larger steps, so the output map has lower spatial resolution. Adapted from Wikimedia Commons \cite{wikimedia_stride}.}
+    \label{fig:stride}
+\end{figure}
+
+Stride determines how far the filter moves between neighboring computations. A larger stride reduces output spatial resolution and accelerates processing, as illustrated in Figure~\ref{fig:stride}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.62\textwidth]{Max_pooling.png}
+    \caption[Max pooling]{Max pooling with a 2$\times$2 filter and stride 2. Adapted from Wikimedia Commons \cite{wikimedia_maxpool}.}
+    \label{fig:max_pooling}
+\end{figure}
+
+The pooling layer further compresses spatial dimensions while preserving the most prominent values in local regions. The most common variant is max pooling, which increases robustness to small shifts and reduces the computational burden of deeper layers. Figure~\ref{fig:max_pooling} presents the process with a 2$\times$2 filter and stride 2.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{Convolutional_neural_network_maxpooling.png}
+    \caption[Convolution and pooling in CNN]{Convolution extracts local features; pooling reduces spatial resolution. Adapted from Wikimedia Commons \cite{wikimedia_cnn_pool}.}
+    \label{fig:cnn_pooling}
+\end{figure}
+
+Figure~\ref{fig:cnn_pooling} shows how convolution and pooling alternate in a typical network. After local features have been extracted and spatial resolution reduced, the remaining network stages combine those features into higher-level representations suitable for classification. In transfer learning, this hierarchical structure is especially important: early layers often retain general visual filters learned on large natural-image datasets, while later layers are adapted to the target domain.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{transfer_learning.png}
+    \caption[Transfer learning]{Transfer learning: a pretrained network (e.g.\ on ImageNet) is adapted to a new task with a smaller target dataset. Figure prepared by the author.}
+    \label{fig:transfer_learning}
+\end{figure}
+\nopagebreak[4]
+
+Figure~\ref{fig:transfer_learning} schematically presents a typical two-step transfer learning workflow. On the left side, the model is trained on a source task using a large dataset with corresponding labels; in the illustrated example, this is the ImageNet dataset. Through this training, the network develops general visual representations (e.g.\ edges, textures, and shapes) that are not limited to one narrow domain. This acquired knowledge is transferred to the right side: the same network core is retained, but without the output classification layer, while new layers are added and trained on a smaller target dataset with new labels. In practice, an already trained architecture is used instead of training the entire network from scratch, which is especially useful when the target dataset, as in this thesis, is smaller and more specific than the source one.
+
+In medical image analysis, this approach is particularly useful because histopathology samples often provide a limited volume of labeled data, while pretrained models on general image datasets are already available. Transfer learning therefore represents the central technological concept of this thesis \cite{raghu2019transfusion,janowczyk2016deep}.
+
+\subsection{How the Model Is Trained and Evaluated}
+
+Training a \gls{cnn} model requires substantial computational support, particularly a graphics processing unit (GPU). One training cycle includes multiple passes through the training set: for each sample, the model predicts a class, error is computed relative to the true label, and network parameters are updated in small steps to reduce this error. This process is repeated over multiple epochs.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{K-fold_cross_validation_EN.png}
+    \caption[Five-fold cross-validation]{Schema of five-fold cross-validation ($k=5$): in each iteration one fold serves for validation, and the remaining four folds are used for training. In this thesis, splitting is at the patient level: all samples of the same patient remain in the same fold. Figure prepared by the author.}
+    \label{fig:kfold_cv}
+\end{figure}
+
+To estimate true generalization ability, data must not be randomly mixed without control. In this thesis, a patient-level cross-validation protocol is used, shown in Figure~\ref{fig:kfold_cv}: samples from the same patient always remain together in training or validation, so the model does not inadvertently learn to recognize patients instead of disease morphology patterns. A detailed description of this procedure is provided in Chapter~\ref{ch:metode}.
+
+In practice, two ways of using pretrained \gls{cnn} architectures were examined:
+\begin{enumerate}
+    \item Linear probing: most of the network remains frozen and acts as a feature extractor, while a lightweight classifier is trained on top. This approach enables rapid comparison of multiple architectures on the same problem.
+    \item Fine-tuning: one or more parts of the network are additionally adapted to histopathology samples. This requires more time and more careful hyperparameter selection, but enables deeper adaptation of representations to the task.
+\end{enumerate}
+
+The research was organized progressively: first, linear comparison of architectures and data settings; then deep fine-tuning on the architecture that proved most promising in that track. This approach makes it possible to understand what exactly drives performance improvement: a better \textit{backbone}, a different training-set composition, or deeper network adaptation. Exact experimental results and architecture selection are presented in Chapter~\ref{ch:rezultati}.
+
+\subsection{How Model Performance Is Measured}
+
+For binary classification, accuracy is often reported as the proportion of all correct predictions. However, when one class is substantially rarer, as IDC is in this dataset, a model may achieve high accuracy mainly by predicting negative samples, while still performing poorly in detecting actual disease cases.
+
+For this reason, this thesis places special emphasis on metrics that better describe detection quality for the rare positive class. The starting point for interpreting these metrics is the confusion matrix.
+
+\subsubsection{Confusion Matrix}
+
+A confusion matrix is a table comparing true sample labels with model predictions. In the binary IDC detection task, it contains four cells:
+
+\begin{description}
+    \item[TP]: The model correctly labeled an IDC-positive sample as positive (true positive).
+    \item[TN]: The model correctly labeled an IDC-negative sample as negative (true negative).
+    \item[FP]: The model incorrectly labeled a healthy sample as IDC-positive (false positive, false alarm).
+    \item[FN]: The model incorrectly missed a true IDC case (false negative, missed detection).
+\end{description}
+
+Rows of the matrix correspond to the true class, and columns correspond to model prediction. All operational metrics used in this thesis for interpreting model behavior are derived from these four counts.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{confusion_matrix.png}
+    \caption[Confusion matrix]{Example confusion matrix for binary IDC classification. Cell counts are illustrative; actual fold-level values are presented in Chapter~\ref{ch:rezultati}. Figure prepared by the author.}
+    \label{fig:confusion_matrix}
+\end{figure}
+
+Figure~\ref{fig:confusion_matrix} shows how key metrics are derived from the confusion matrix. Their mathematical forms are:
+\begin{align}
+    \text{Accuracy} &= \frac{TP + TN}{TP + TN + FP + FN}, \label{eq:tocnost} \\
+    \text{Precision} &= \frac{TP}{TP + FP}, \label{eq:precision} \\
+    \text{Recall} &= \frac{TP}{TP + FN}, \label{eq:recall} \\
+    \text{Specificity} &= \frac{TN}{TN + FP}. \label{eq:specificity}
+\end{align}
+
+Equation~\eqref{eq:tocnost} measures the proportion of all correct predictions. Equation~\eqref{eq:precision} gives the proportion of truly positive samples among all IDC-positive predictions, and Equation~\eqref{eq:recall} gives the proportion of detected IDC samples among all truly positive samples. Specificity~\eqref{eq:specificity} describes how well the model recognizes negative samples.
+
+Precision and recall are often in tension: a model that more aggressively labels samples as IDC-positive achieves higher recall (fewer missed cases), but lower precision (more false alarms). The F1-score combines both quantities into a single value as their harmonic mean:
+\begin{equation}
+    F_1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}} = \frac{2TP}{2TP + FP + FN}.
+    \label{eq:f1}
+\end{equation}
+
+\subsubsection{Metrics Across the Entire Threshold Curve}
+\label{sec:metrike_krivulja}
+
+The model does not need to decide only at a fixed threshold of 0,5. By changing the decision threshold, one can shift the balance between precision and recall. In that case, performance is evaluated across the entire curve rather than at a single point, using the area under the curve (AUC). This thesis uses the following metrics:
+
+\begin{itemize}
+    \item \gls{prauc}: for each threshold, a (precision, recall) pair is computed, and this metric summarizes the quality of positive-sample ranking across the full threshold range; it is used as the primary model-selection metric because it is less sensitive to class imbalance than accuracy alone;
+    \item \gls{rocauc}: it plots recall (true positive rate) against the false positive rate at different thresholds; it describes the ability to separate positive and negative samples independently of a fixed decision threshold and is tracked as a secondary metric for comparison with the literature.
+\end{itemize}
+
+Precision, recall, and F1-score in Chapter~\ref{ch:rezultati} are computed at threshold 0,5 for operational interpretation, but they were not used for selecting the best model.
+
+\begin{figure}[H]
+    \centering
+    \subfloat[Definition of precision and recall based on the confusion matrix.]
+    {\label{fig:precision_recall_def}\includegraphics[width=0.62\textwidth]{precision_recall.png}}
+    \\[0.4em]
+    \subfloat[ROC (receiver operating characteristic) curve: true positive rate versus false positive rate; the area under the curve corresponds to \gls{rocauc}.]
+    {\label{fig:roc_krivulja}\includegraphics[width=0.62\textwidth]{roc_curve.png}}
+    \caption[Binary classification metrics]{Illustration of metrics used in model evaluation: precision--recall curve (a) and ROC curve (b). Schematic figures prepared by the author.}
+    \label{fig:metrike_klasifikacije}
+\end{figure}
+
+Figure~\ref{fig:precision_recall_def} links precision and recall to confusion matrix elements: precision measures the proportion of true positives among all positive-class predictions, while recall measures the proportion of found positives among all truly positive samples. The precision--recall curve is obtained by varying the decision threshold; \gls{prauc} is the area under that curve and is particularly useful when the positive class is rare, as with IDC in this dataset. Figure~\ref{fig:roc_krivulja} presents the ROC curve, which describes the trade-off between recall and false positive predictions across different thresholds. The exact curves obtained on validation sets in this research are presented in Chapter~\ref{ch:rezultati}.
+
+In a clinically relevant context, high recall means the model rarely misses true IDC cases, while high precision means fewer false positive predictions. In practice, a trade-off exists between these two requirements, which is important to keep in mind when reading the results in Chapter~\ref{ch:rezultati}.
+
+\subsection{Role of Machine Learning}
+
+Machine learning methods in this thesis do not replace the pathologist; instead, they serve as a tool for automated analysis of large numbers of microscopic samples. The objective is to assess how well contemporary \gls{cnn} architectures, under a carefully defined experimental protocol, can recognize \gls{idc} presence at the level of an individual sample.
+
+Over the past few decades, such approaches have shown promise in medical image analysis \cite{litjens2017survey,liu2019deep,janowczyk2016deep,srinidhi2021deep,araujo2017classification,han2017breast}. This thesis continues that line of research on a specific publicly available dataset, with emphasis on reproducibility, transparent evaluation, and progressive model development from simpler to more complex methods.
+
+\section{Thesis Objectives}
+
+The main objective of this thesis is to identify a \gls{cnn} model configuration that yields the best overall results in binary classification of histopathology samples (IDC-positive / IDC-negative) under patient-level 5-fold cross-validation, with emphasis on \gls{prauc} and \gls{rocauc}. The objective is pursued through a sequence of experiments: comparison of multiple architectures in linear mode, analysis of the impact of natural versus balanced training sets, and systematic deep fine-tuning of the selected model.
+
+\subsection{Contributions}
+
+This thesis contributes:
+\begin{itemize}
+    \item a reproducible patient-level validation protocol;
+    \item a systematic comparison of six pretrained \gls{cnn} architectures in linear mode;
+    \item an explicit analysis of how training data regime affects performance under natural-prevalence validation;
+    \item a transition from linear comparison toward deep fine-tuning of the architecture selected in the linear track;
+    \item a documented experimental framework suitable for continued research.
+\end{itemize}
+
+\section{Thesis Structure}
+
+Chapter~\ref{ch:skup} describes the dataset used, its Kaggle origin, and the challenges it poses for this research. Chapter~\ref{ch:metode} details the model-building methodology, from architecture selection to deep fine-tuning. Chapter~\ref{ch:rezultati} presents key experiments and comparative tables. The discussion in Chapter~\ref{ch:rasprava} interprets findings in the context of the literature and study limitations, and the conclusion summarizes achieved results and potential future directions.

@@ -1,0 +1,144 @@
+\chapter{Rasprava}
+\label{ch:rasprava}
+
+\section{Kakav model je nastao}
+
+Provedeno istraživanje rezultiralo je modelom za binarnu klasifikaciju histopatoloških uzoraka: za svaki mali isječak slike (50×50 px, skaliran na 256×256) model procjenjuje vjerojatnost prisutnosti invazivnog duktalnog karcinoma. Arhitektura je duboka konvolucijska mreža pretrenirana na općim slikama (ImageNet), dodatno prilagođena histopatološkim podacima kroz fine-tuning s potpunim odmrzavanjem backbonea.
+
+Konačni modeli (Korak 11, ConvNeXt-Tiny; Korak 12, ConvNeXt-Small) rade na razini pojedinačnog uzorka, ne cijelog staklenog preparata. Ulaz im je bojena H\&E slika; izlaz je broj između 0 i 1 koji označava vjerojatnost IDC-a. Odluka o klasi može se donijeti na fiksnom pragu ili promjenom praga prema kliničkom prioritetu.
+
+Evaluacija provedena je strogo na razini pacijenta: uzorci istog pacijenta nikad nisu istovremeno u treningu i validaciji. To daje realističniju procjenu nego slučajno miješanje uzoraka, ali i konzervativnije metrike nego u radovima koji tu provjeru preskoče.
+
+\section{Je li model dobar}
+\label{sec:model_dobar}
+
+U kontekstu istraživačkog projekta na jednom javnom skupu podataka, model postiže snažan učinak rangiranja IDC-pozitivnih uzoraka. Korak 11 (ConvNeXt-Tiny) postiže \gls{prauc} 0,900, a Korak 12 (ConvNeXt-Small) 0,903 --- značajan napredak u odnosu na linearni pristup (0,833) i jasno bolje od slučajnog klasifikatora.
+
+Međutim, ``dobar'' ovisi o pitanju koje se postavlja:
+
+\begin{description}
+    \item[Za istraživački benchmark] Model je među jačim rezultatima na sličnim postavkama, posebno uz patient-level validaciju i \gls{prauc} kao primarnu metriku. Pokazuje da transfer learning s punim fine-tuningom značajno nadmašuje zamrznute reprezentacije.
+    \item[Za samostalnu dijagnozu] Model nije dovoljan. Radi na izrezanim uzorcima bez konteksta cijelog preparata, bez imunohistokemije i bez kliničke slike pacijenta. Nije validiran na neovisnoj kohorti iz druge bolnice.
+    \item[Za pomoć patologu u pregledu] Model bi mogao biti koristan kao alat za prioritizaciju sumnjivih regija, ali tek nakon dodatnog razvoja, kliničke validacije i jasnog definiranja praga odluke. Trenutni profil pogreške (npr.\ odziv oko 0,86--0,90, preciznost oko 0,74--0,79 na pragu 0,5) znači da bi patolog i dalje morao pregledati značajan broj lažno pozitivnih regija.
+\end{description}
+
+Važno je razlikovati \gls{prauc} od operativne korisnosti. Visok \gls{prauc} znači da model u prosjeku dobro rangira IDC uzorke iznad negativnih, ali ne govori automatski koliko lažnih uzbuna bi patolog vidio u stvarnom radu --- to ovisi o odabranom pragu i prevalenciji bolesti u pregledanom materijalu.
+
+\paragraph{Usporedba s objavljenim radovima na istom skupu.}
+Na Kaggle skupu \textit{Breast Histopathology Images} objavljen je niz radova s binarnom klasifikacijom IDC uzoraka, ali evaluacijski protokoli se značajno razlikuju \cite{khurram2022systematic,de2022histopathology}. Većina koristi podjelu na razini uzorka ili fiksni train/test omjer (npr.\ 70/30), bez grupiranja po pacijentu; takva postavka može znatno precijeniti generalizaciju zbog curenja informacija \cite{bandi2018from}. Oznake u skupu proizlaze iz ručne delineacije IDC regija stručnjakom-patologom, no u literaturi rijetko se izvještava zasebna točnost ljudskog klasifikatora na istim 50×50 uzorcima --- usporedba je stoga prije svega s drugim automatiziranim pristupima.
+
+Tablica~\ref{tab:lit_uspordba} sažima reprezentativne objavljene rezultate na istom ili izravno usporedivom zadatku. Najbliža metodološka usporedba jest s radom koji koristi strogu patient-level 5-fold validaciju \cite{alshowarah2026ijasca}: tamo je postignuta točnost 0,783 i ROC-AUC 0,869, dok ovaj rad na istom tipu protokola postiže \gls{prauc} 0,900--0,903 i ROC-AUC 0,954--0,956. Radovi s podjelom na razini uzorka često izvještavaju višu točnost (npr.\ ResNet50 oko 92\,\% \cite{choudhary2021cbm,prasad2020classification}, jednostavni CNN oko 90\,\% s odzivom 94\,\% \cite{asare2020idc}), ali te vrijednosti nisu izravno usporedive s patient-level metrikama ovog rada. Sličan binarni zadatak na povezanim WSI podacima Cruz-Roa i sur.\ \cite{cruz2014accurate} izvještava patch-wise osjetljivost oko 80\,\%, no s drugačijom postavkom detekcije invazivnog karcinoma na cijelom preparatu.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{@{}p{3.2cm}p{3.8cm}cc@{}}
+        \toprule
+        Rad & Evaluacija & Glavna metrika & Vrijednost \\
+        \midrule
+        Ovaj rad (Korak 11) & patient-level 5-fold, prirodna prev. & PR-AUC / ROC-AUC & 0,900 / 0,954 \\
+        Ovaj rad (Korak 12) & patient-level 5-fold, prirodna prev. & PR-AUC / ROC-AUC & 0,903 / 0,956 \\
+        Al-Showarah i sur.\ \cite{alshowarah2026ijasca} & patient-level 5-fold & Točnost / ROC-AUC & 0,783 / 0,869 \\
+        Choudhary i sur.\ \cite{choudhary2021cbm} & train/test na razini uzorka (70/30) & Točnost (ResNet50) & 0,921 \\
+        Asare i sur.\ \cite{asare2020idc} & podjela na razini uzorka & Točnost / odziv & 0,899 / 0,940 \\
+        Romano i sur.\ \cite{romano2019enhanced} & podjela na razini uzorka & F1 / bal.\ točnost & 0,853 / 0,854 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Usporedba s odabranim radovima na Kaggle IDC skupu. Metrike nisu izravno usporedive bez usklađivanja protokola evaluacije.}
+    \label{tab:lit_uspordba}
+\end{table}
+
+Ukratko, model ovog rada spada među jače rezultate \emph{pod istim restriktivnim uvjetima} --- patient-level validacija i naglasak na \gls{prauc} --- dok radovi bez grupiranja po pacijentu često prikazuju više apsolutne vrijednosti točnosti koje ne smiju se interpretirati kao jača generalizacija.
+
+\section{Kako bi model mogao pomoći histopatolozima}
+
+Histopatolog danas pregledava digitalizirane preparate ručno, polje po polje. Kod velikih preparata to je spor i zamoran proces. Računalni model ne bi zamijenio stručnu procjenu, ali bi mogao promijeniti način rada na nekoliko načina:
+
+\paragraph{Prioritizacija sumnjivih područja.}
+Cijeli preparat mogao bi se podijeliti na uzorke; model bi svakom dodijelio vjerojatnost IDC-a. Regije s visokom vjerojatnošću prikazale bi se patologu prve --- kao ``top lista'' za pažljiviji pregled. To skraćuje vrijeme potrebno da se pronađu najsumnjivija područja, slično algoritmima za pretragu u drugim područjima medicine.
+
+\paragraph{Drugi čitatelj.}
+Model bi mogao služiti kao paralelna provjera: područja koja je model označio kao pozitivna, a patolog ne, potaknula bi dodatnu pažnju. Obrnuto, područja s vrlo niskom vjerojatnošću ne bi se automatski preskakala --- patolog bi zadržao konačnu odluku --- ali bi im se moglo posvetiti manje vremena u rutinskom screening modu.
+
+\paragraph{Smanjenje propuštenih slučajeva.}
+Klinički je često važnije ne propustiti pravi IDC nego izbjeći svaku lažnu uzbunu. Model s visokim odzivom (Korak 12 postiže oko 0,90) manje bi propuštao sumnjive uzorke, ali bi uz to generirao više lažno pozitivnih. U praksi bi se prag odluke pomaknuo prema nižim vrijednostima kako bi se maksimizirao odziv, uz prihvaćanje većeg broja lažnih uzbuna koje patolog filtrira.
+
+\paragraph{Obuka i standardizacija.}
+Za manje iskusne promatrače model bi mogao služiti kao edukativni alat --- isticanje uzoraka s tipičnim morfološkim obrazcima IDC-a. To nije primjena u ovom radu, ali je realan sporedni benefit dobro kalibriranog sustava.
+
+\section{Što bi trebalo napraviti da model postane prava klinička pomoć}
+
+Trenutni model ostaje istraživačka baza. Prijelaz prema alatu koji histopatolozi mogu koristiti u svakodnevnom radu zahtijevao bi nekoliko ključnih koraka:
+
+\begin{enumerate}
+    \item \textbf{Prijelaz s uzorka na preparat.} Umjesto izoliranih 50×50 prozora, potrebna je analiza cijelog staklenog preparata (WSI): sklizni prozor, agregacija predikcija po regijama, heat mapa sumnjivih područja. Patolog ne radi na pojedinačnim uzorcima nego na cjelini lezije i okolnog tkiva.
+    \item \textbf{Vanjska validacija.} Model mora se testirati na preparatima iz druge bolnice, drugog skenera i drugog protokola bojenja. Bez toga nije jasno hoće li učinak preživjeti van laboratorija u kojem je treniran.
+    \item \textbf{Optimizacija praga odluke.} Prag 0,5 korišten u radu nije klinički optimiziran. Trebalo bi ga birati uz patologe, prema prioritetu: više osjetljivosti (manje propuštenih IDC) ili više specifičnosti (manje lažnih uzbuna).
+    \item \textbf{Normalizacija boje i robustnost.} Različite laboratorije boje preparate malo drugačije. Stain normalizacija i jača augmentacija smanjile bi pad učinka na novim podacima.
+    \item \textbf{Integracija u digitalni workflow.} Sustav mora raditi unutar postojećeg softvera za pregled preparata (viewer), s jasnim sučeljem: heat mapa, zoom na sumnjive regije, mogućnost isključivanja i ručnog pregleda.
+    \item \textbf{Regulatorna i etička provjera.} Medicinski AI zahtijeva procjenu rizika lažno negativnih odluka, dokumentiranje ograničenja, informirani pristanak gdje je potreban te usklađenost s lokalnim propisima (npr.\ MDR u EU).
+    \item \textbf{Prospektivna klinička studija.} Potrebno je mjeriti ne samo metrike na arhivskim podacima, nego utjecaj na vrijeme pregleda, broj propuštenih dijagnoza i zadovoljstvo patologa --- uz patologa kao konačnog odlučitelja.
+\end{enumerate}
+
+\section{Interpretacija ključnih tehničkih nalaza}
+
+\subsection{Odabir arhitekture i podataka}
+
+Linearna usporedba šest pretreniranih arhitektura pokazala je da ConvNeXt-Tiny dosljedno postiže najbolje ili među najboljim rezultate po \gls{prauc}. Modernije arhitekture nadmašile su starije na testiranoj rezoluciji; Inception v3 je značajno zaostajao zbog neusklađenosti ulaza 128×128 s arhitekturom dizajniranom za 299×299 piksela.
+
+Kada validacija zadržava prirodnu prevalenciju (28{,}39\,\% IDC), prirodni trening skup dosljedno je nadmašivao undersampling na 50/50 za svih šest arhitektura. Model treniran na uravnoteženom skupu uči pod distribucijom koja ne odgovara evaluacijskom okruženju, što pogoršava \gls{prauc}.
+
+\subsection{Fine-tuning naspram linearnog pristupa}
+
+Duboki fine-tuning značajno nadmašuje zamrznuti linearni pipeline. Već lagani fine-tuning na 128 px (\gls{prauc} 0,857) bolji je od najboljeg linearnog rezultata na 256 px (0,833). Korak 11 postiže \gls{prauc} 0,900 --- prilagodba reprezentacija end-to-end učenjem donosi kvalitativno veći dobitak nego promjena samo klasifikatora na vrhu.
+
+Pretrenirani ImageNet modeli nose opće vizualne značajke, ali distribucija histopatoloških uzoraka značajno odstupa od prirodnih slika. Fine-tuning omogućuje prilagodbu filtera specifičnim uzorcima raka dojke.
+
+\subsection{Odmrzavanje cijelog backbonea}
+
+Do Koraka 9 optimizacija je mijenjala hiperparametre uz odmrzavanje samo zadnje faze backbonea. U tom režimu brzo je dosegnut plato oko \gls{prauc} 0,871. Tek potpuno odmrzavanje (Korak 11) omogućilo je prilagodbu niskorazinskih i srednjerazinskih značajki specifičnih za histopatološke uzorke (+0,029 \gls{prauc} naspram Koraka 9).
+
+Nadzor tijekom učenja (tablica~\ref{tab:korak11_epoha}) pokazuje da kasnije epohe fine-tuninga mogu pogoršati \gls{prauc} --- potrebno je spremanje najboljeg checkpointa (\texttt{best\_tag}), ne automatsko uzimanje zadnje epohe.
+
+\subsection{ConvNeXt-Small (Korak 12)}
+
+Nakon Koraka 11 daljnje fino podešavanje na ConvNeXt-Tiny bilo bi kontraproduktivno: Koraci 3--8 pokazali su da dodatne nijanse istog fine-tuninga daju marginalne razlike. Korak 12 postiže \gls{prauc} 0,903 (+0,003 naspram Koraka 11), uz 2,4 puta duže treniranje. Veći model ima viši odziv, ali nižu preciznost na pragu 0,5 --- profil pogreške pogodniji za screening prioritet, ali zahtijevao bi pažljivo usklađivanje praga u klinici.
+
+Korak 11 predstavlja bolji omjer učinka i resursa; Korak 12 pokazuje gornju granicu kapaciteta na istom protokolu uz neznatno bolji \gls{prauc}.
+
+\section{Podaci naspram težina u funkciji gubitka}
+
+Tri mehanizma rukovanja neuravnoteženošću ne treba miješati bez eksplicitne usporedbe: prirodan trening skup, undersampling na 50/50 i težinsko uravnotežavanje u lossu (\texttt{pos\_weight} ili \texttt{class\_weight}). U linearnom tragu namjerno je izoliran utjecaj sastava trening skupa. U CNN tragu \texttt{pos\_weight} je automatski uključen u BCE gubitak.
+
+Testirane vrijednosti \texttt{pos\_weight} (1,0, automatska vrijednost 2,52, 3,0) u CNN režimu fine-tuninga nisu značajno pomakle \gls{prauc}, ali su mijenjale odziv i preciznost na pragu 0,5 --- za kliničku primjenu važnije od same \gls{prauc} vrijednosti.
+
+\section{Usporedba s literaturom}
+
+Detaljna usporedba s odabranim radovima na istom Kaggle IDC skupu dana je u odjeljku~\ref{sec:model_dobar}. Općenito, radovi koji preskoče patient-level validaciju ili koriste podjelu isključivo na razini uzorka često izvještavaju visoku točnost, ali uz rizik nerealno optimistične procjene zbog curenja informacija između treninga i testa \cite{bandi2018from}. Ovaj rad eksplicitno koristi \texttt{StratifiedGroupKFold} i naglašava \gls{prauc}, što čini evaluaciju konzervativnijom, ali metodološki ispravnijom za procjenu generalizacije na nove pacijente.
+
+\section{Ograničenja}
+
+\begin{enumerate}
+    \item Klasifikacija na razini uzorka --- model ne koristi prostornu koherentnost susjednih regija preparata niti informacije s razine cijelog staklenog preparata.
+    \item Oznake na razini uzorka pretpostavljaju homogenost sadržaja unutar malog prozora; rubovi lezije mogu uvesti buku u oznakama.
+    \item Svi rezultati dobiveni su na jednom javnom skupu podataka; generalizacija na druge bolnice nije evaluirana.
+    \item Nema vanjske validacijske kohorte --- metrike proizlaze iz patient-level 5-fold CV na istom skupu.
+    \item Operativne metrike računane su na fiksnom pragu 0,5; klinički optimalan prag nije optimiziran.
+    \item Nije implementirana napredna normalizacija boje ni agresivna augmentacija.
+\end{enumerate}
+
+\section{Potencijalni budući smjerovi rada}
+
+Prirodni sljedeći koraci povezani su izravno s prelaskom od istraživačkog modela prema kliničkoj pomoći:
+
+\begin{itemize}
+    \item heat mapa sumnjivih regija na cijelom preparatu;
+    \item optimizacija praga odluke uz sudjelovanje patologa;
+    \item vanjska validacija na neovisnom skupu podataka;
+    \item normalizacija boje i jača augmentacija;
+    \item ensembling više modela ili fold checkpointa;
+    \item skaliranje arhitekture --- ConvNeXt-Small (Korak 12) pokazao je da veći model donosi mali, ali mjerljiv dobitak u \gls{prauc}; daljnji rad na Small varijanti ili sličnim modernim backboneovima može biti dobro polazište prije prelaska na WSI analizu;
+    \item prospective studija utjecaja na vrijeme pregleda i kvalitetu dijagnostike.
+\end{itemize}
+
+Polazište --- Korak 11 s prirodnim treningom i patient-level validacijom, odnosno Korak 12 kao referenca većeg kapaciteta --- čini solidnu bazu za te korake, ali ne zamjenjuje kliničku validaciju niti regulatorni proces uvođenja u praksu.

@@ -1,0 +1,105 @@
+%% English version — Faculty of Engineering, University of Rijeka (rithesis)
+%% PDF/A-2b for Dabar (SRCE): https://wiki.srce.hr/spaces/DABAR/pages/27690832/
+
+% Must come BEFORE \documentclass (pdfx reads \jobname.xmpdata at load time)
+\begin{filecontents*}[overwrite]{\jobname.xmpdata}
+\Title{A System for Detection of Invasive Ductal Carcinoma using Deep Learning}
+\Author{Dario Golubović}
+\Language{en}
+\Keywords{invasive ductal carcinoma\sep medical imaging\sep cancer detection\sep machine learning\sep ConvNeXt\sep patient-level validation}
+\Subject{Automated detection of invasive ductal carcinoma in histopathology image samples using deep learning, with patient-level 5-fold cross-validation and ConvNeXt fine-tuning.}
+\Publisher{University of Rijeka, Faculty of Engineering}
+\end{filecontents*}
+
+\documentclass[botnum,a4paper,11pt,oneside,final]{tex_aux/rithesis}
+% UTF-8 source; Overleaf may use pdfLaTeX or XeLaTeX — iftex loads engine-specific packages
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+  \usepackage{cmap}
+\else
+  \usepackage{fontspec}
+\fi
+\usepackage[english]{babel}
+\usepackage{csquotes}
+
+% PDF/A-2b (preferred over a-1b when figures use transparency). Loads hyperref.
+\usepackage[a-2b]{pdfx}
+
+% Overleaf free plan: \fastcompiletrue = faster build (draft figures, no glossary)
+% Final PDF: \fastcompilefalse (full figures, glossary, code listings)
+\newif\iffastcompile
+\fastcompilefalse
+\iffastcompile
+  \PassOptionsToPackage{draft}{graphicx}
+  \PassOptionsToPackage{draft}{hyperref}
+\fi
+
+\input{tex_aux/rithesis_preamble}
+\input{Kratice}
+
+\begin{document}
+
+\frontmatter
+
+\degreesubject{Undergraduate university study of Computing}
+
+\documenttype{Undergraduate thesis}
+
+\title{A System for Detection of Invasive Ductal Carcinoma using Deep Learning}
+
+\schoolname{UNIVERSITY OF RIJEKA \\[6pt] \bf FACULTY OF ENGINEERING}
+\schooladdress{Rijeka}
+\date{September 2026}
+
+\author{Dario Golubović}
+\jmbag{0069099236}
+\maketitle
+
+\mentor{Prof.~Sandi Ljubić, Ph.D. \\[8pt] Co-mentor:~Luka Batistić, Ph.D.\ (Postdoc)}
+\maketitleabstract
+
+% Official thesis assignment (ISVU PDF) — replaces the placeholder page
+\includepdf[pages=-,pagecommand={\thispagestyle{empty}}]{zadatak.pdf}
+
+\begin{honestystatementpage}
+    \input{Izjava}
+\end{honestystatementpage}
+
+\begin{acknowledgments}
+    \input{Zahvala}
+\end{acknowledgments}
+
+\renewcommand{\baselinestretch}{1}\normalsize
+\tableofcontents
+\listoffigures
+\listoftables
+\renewcommand{\baselinestretch}{1.2}\normalsize
+
+\mainmatter
+
+\include{Poglavlje_1}
+\include{Poglavlje_2}
+\include{Poglavlje_3}
+\include{Poglavlje_4}
+\include{Poglavlje_5}
+\include{Poglavlje_6}
+
+\input{Literatura}
+
+\iffastcompile
+\else
+\glsaddall[types=\acronymtype]
+\printnoidxglossary[type=\acronymtype,title=Glossary of Terms]
+\fi
+
+\begin{abstract}
+    \input{Sazetak}
+\end{abstract}
+
+\appendix
+%\include{Prilog_1}
+
+\end{document}

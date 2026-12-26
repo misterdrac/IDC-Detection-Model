@@ -1,0 +1,46 @@
+\chapter{Discussion}
+\label{ch:rasprava}
+
+\section{General Discussion}
+\label{sec:model_dobar}
+
+This research resulted in models for binary classification of histopathology samples: for each small image sample (50$\times$50~px, scaled to 256$\times$256), the model estimates the probability that invasive ductal carcinoma is present \cite{cruz2014accurate,robbins2021pathologic}. The architecture is a deep convolutional network pretrained on ImageNet and adapted to histopathology data through fine-tuning \cite{raghu2019transfusion,janowczyk2016deep}. The final models (Step~11, ConvNeXt-Tiny; Step~12, ConvNeXt-Small) operate at the sample level rather than on a whole-slide image. Their input is an H\&E-stained image and their output is a probability in $[0,1]$. Evaluation was performed strictly at the patient level, which yields a more realistic and typically more conservative estimate than randomly mixing samples \cite{bandi2018from,bejnordi2017diagnostic}.
+
+In the context of a research project on a single public dataset, both models show strong ranking performance: Step~11 reaches a \gls{prauc} of 0,900 and Step~12 reaches 0,903, clearly above the linear baseline of 0,833. As a research benchmark under patient-level validation with \gls{prauc} as the primary metric, these results are among the stronger reported values under comparable constraints. For standalone diagnosis the models are insufficient, because they lack whole-slide context, immunohistochemistry, and clinical information, and they have not been validated on an independent hospital cohort \cite{campanella2019clinical,madabhushi2016image,elmore2015concordance}. As a possible assistive tool, they could help prioritize suspicious regions, but only after further development, clinical validation, and threshold calibration. The current error profile at threshold 0,5 (recall about 0,86--0,90, precision about 0,74--0,79) implies that a pathologist would still review many false-positive regions. A high \gls{prauc} indicates good average ranking of IDC samples above negatives, but does not by itself determine how many false alarms would appear in routine work.
+
+Key technical findings can be summarized as follows. ConvNeXt-Tiny was the strongest linear backbone among the six architectures tested; Inception~v3 underperformed mainly because of input-resolution mismatch. With natural-prevalence validation, natural training consistently outperformed 50/50 undersampling. Deep fine-tuning outperformed frozen linear pipelines even in a lightweight schedule, and full backbone unfreezing (Step~11) produced the largest gain after a plateau near 0,871 under partial unfreezing. ConvNeXt-Small (Step~12) added only +0,003 \gls{prauc} at about 2,4$\times$ longer training, so Step~11 remains the better performance--cost compromise. Fold~1 remained the weakest validation fold across configurations, consistent with a harder patient group rather than a random seed effect, which is why mean~$\pm$~std over five folds is reported rather than a single fold. Changes in \texttt{pos\_weight} barely moved \gls{prauc} but did change recall and precision at threshold 0,5, which matters more for operational use than the ranking metric alone.
+
+In a histopathology workflow, such a model would not replace expert judgment \cite{elmore2015concordance,campanella2019clinical}. It could prioritize high-probability regions, act as a second reader, or support screening priorities with a lowered decision threshold, always with the pathologist retaining the final decision \cite{bejnordi2017diagnostic,litjens2017survey}.
+
+\section{Comparison with Existing Studies}
+
+Numerous studies report binary IDC sample classification on the Kaggle \textit{Breast Histopathology Images} dataset, but evaluation protocols differ substantially \cite{zhao2022histopathology,abdelsamea2022survey,srinidhi2021deep}. Most use a \textbf{sample-level split} or a fixed train/test ratio (e.g.\ 70/30) without patient grouping; this setting can overestimate generalization through information leakage \cite{bandi2018from}. Dataset labels originate from expert delineation of IDC regions \cite{cruz2014accurate}, yet separate human accuracy on the same 50$\times$50 samples is rarely reported, so comparison is primarily with other automated approaches \cite{elmore2015concordance}.
+
+Table~\ref{tab:lit_uspordba} summarizes representative results. The closest methodological comparison is a study with patient-level 5-fold validation \cite{alshowarah2026ijasca} (accuracy 0,783, ROC-AUC 0,869), whereas this thesis achieves \gls{prauc} 0,900--0,903 and ROC-AUC 0,954--0,956 under the same type of protocol. Studies with \textbf{sample-level splits} often report higher accuracy (e.g.\ about 92\,\% for ResNet50 \cite{choudhary2021cbm}, or about 90\,\% accuracy with 94\,\% recall for a simple CNN \cite{asare2020idc}), but those figures are not directly comparable with patient-level metrics. On related WSI data, Cruz-Roa et al.\ \cite{cruz2014accurate,cruz2017extent} reported strong detection performance under whole-slide setups that are not identical to the sample-only protocol used here. In short, the present models are among the stronger results under the same restrictive conditions (patient-level validation and emphasis on \gls{prauc}); higher absolute accuracy without patient grouping must not be read as stronger generalization \cite{bandi2018from}.
+
+\begin{table}[H]
+    \centering
+    \small
+    
+    \begin{tabular}{@{}p{3.2cm}p{3.8cm}cc@{}}
+        \toprule
+        Study & Evaluation & Main metric & Value \\
+        \midrule
+        This thesis (Step 11) & patient-level 5-fold, natural prevalence & PR-AUC / ROC-AUC & 0,900 / 0,954 \\
+        This thesis (Step 12) & patient-level 5-fold, natural prevalence & PR-AUC / ROC-AUC & 0,903 / 0,956 \\
+        Al-Showarah et al.\ \cite{alshowarah2026ijasca} & patient-level 5-fold & Accuracy / ROC-AUC & 0,783 / 0,869 \\
+        Choudhary et al.\ \cite{choudhary2021cbm} & \textbf{sample-level train/test (70/30)} & Accuracy (ResNet50) & 0,921 \\
+        Asare et al.\ \cite{asare2020idc} & \textbf{sample-level split} & Accuracy / recall & 0,899 / 0,940 \\
+        Romano et al.\ \cite{romano2019enhanced} & \textbf{sample-level split} & F1 / bal.\ accuracy & 0,853 / 0,854 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Comparison with selected studies on the Kaggle IDC dataset. The metrics are not directly comparable unless the evaluation protocols are aligned.}
+    \label{tab:lit_uspordba}
+
+    \end{table}
+
+\section{Limitations and Future Work}
+
+The present work remains a research evaluation rather than a clinically validated system. Classification is performed at the sample level and does not exploit spatial coherence across neighboring slide regions or whole-slide context \cite{cruz2017extent,veta2019predicting}. Sample-level labels assume local homogeneity, so lesion boundaries can introduce label noise \cite{cruz2014accurate}. All metrics come from patient-level 5-fold cross-validation on one public dataset, without an external cohort, without advanced stain normalization or aggressive augmentation, and with operational metrics reported at a fixed threshold of 0,5 that was not clinically optimized \cite{bandi2018from,madabhushi2016image}.
+
+Future work should therefore move from isolated samples toward whole-slide analysis with regional aggregation and heatmaps, optimize the decision threshold with pathologist input, validate on independent hospitals and scanners, improve stain robustness, and measure effects on review time and diagnostic quality in prospective studies \cite{campanella2019clinical,bejnordi2017diagnostic}. Architecture scaling beyond ConvNeXt-Small may yield further but likely diminishing gains. Step~11 with natural training and patient-level validation, with Step~12 as a higher-capacity reference, provides a solid research baseline for those steps, but does not replace clinical validation or regulatory assessment before any practical deployment.

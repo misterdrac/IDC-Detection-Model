@@ -1,0 +1,124 @@
+%% osvjezeno: 25.6.2024. (Miroslav Joler)
+
+\documentclass[botnum,a4paper,11pt,oneside,final]{tex_aux/rithesis}
+% Hrvatski znakovi (šđčćž): datoteke moraju biti UTF-8; kompajler = pdfLaTeX
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[croatian]{babel}
+\usepackage{csquotes}
+
+% Overleaf free plan: \fastcompiletrue = brži build (draft slike)
+% Konačni PDF: \fastcompilefalse (pune slike, pojmovnik, listings)
+% Popis slika i tablica uključeni su uvijek.
+\newif\iffastcompile
+\fastcompiletrue
+\iffastcompile
+  \PassOptionsToPackage{draft}{graphicx}
+  \PassOptionsToPackage{draft}{hyperref}
+\fi
+
+\input{tex_aux/rithesis_preamble}
+\input{Kratice}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\begin{document}
+
+\frontmatter   % - ne dirati
+
+% upisati naziv studija
+\degreesubject{Sveučilišni prijediplomski studij računarstva}% upisati odgovarajuci naziv studija tj. "diplomski" ili "prijediplomski" 
+
+% upisati vrstu rada
+\documenttype{Završni rad}  % upisati ili Završni rad ili Diplomski rad
+
+\title{Sustav za detekciju invazivnog duktalnog karcinoma primjenom dubokog učenja}
+
+\date{\MONTH~\the\year.}   % ne dirati - mjesec i godina će se upisati sami
+
+\author{Dario Golubović}  % upisati svoje ime i prezime
+\jmbag{0069099236}  % upisati vlastiti JMBAG
+\maketitle		% ne dirati
+
+%\makecopyright
+
+% Okruzenje za pisanje posvete. Maknuti komentare ukoliko se želi napisati posvetu.
+%\begin{dedication}
+%	Ovo je posveta nekome
+%\end{dedication}
+
+\mentor{prof.~dr.~sc.~Sandi Ljubić \\[8pt] Komentor:~v.~asist.~dr.~sc.~Luka Batistić}
+\maketitleabstract
+
+% kreira mjesto za umetnuti stranicu s opisom zadatka - ne dirati
+\begin{assignmentpage}
+\end{assignmentpage}
+
+% kreira mjesto za umetnuti stranicu s izjavom o samostalnoj izradbi zadatka - ne dirati
+\begin{honestystatementpage}
+    \input{Izjava}
+\end{honestystatementpage}
+
+% Okruzenje za pisanje zahvale
+\begin{acknowledgments} % staviti znak komentara ukoliko se ne stavlja tekst zahvale
+    \input{Zahvala}  
+\end{acknowledgments}
+
+% kreiranje popisa sadrzaja, slika i tabela - nista ne dirati
+\renewcommand{\baselinestretch}{1}\normalsize
+\tableofcontents
+\listoffigures
+\listoftables
+\renewcommand{\baselinestretch}{1.2}\normalsize
+
+\mainmatter		% ne dirati
+
+% Ovdje pomoću include funkcije ucitavati kreirana poglavlja. Poglavljima dajte logicna imena s obzirom na sadrzaj prikazan u njima (bez razmaka u imenu).
+
+%\include{Intro}   % upute za LaTeX — isključeno tijekom pisanja rada
+\include{Poglavlje_1}
+\include{Poglavlje_2}
+\include{Poglavlje_3}
+\include{Poglavlje_4}
+\include{Poglavlje_5}
+\include{Poglavlje_6}
+
+% kreiranje popisa literature
+%\bibliographystyle{tex_aux/IEEEtranHR}  % ne dirati
+%% \bibliographystyle{ieeetr}
+%% \bibliography{Literatura}  % ime .bib datoteke gdje vam je opisana literatura pomoću BiBTeX sintakse (npr. pomoću JabRef programa)
+
+\include{Literatura}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% kreiranje popisa literature koristeći BiBLaTeX
+%\printbibliography[heading=bibintoc,title={Literatura}] % included in Literatura.tex
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%:::::::::: ukljucenje popisa kratica u tekst ::::::::
+% Blok linija koda ispod ovoga generira ukljucenje popisa kratica u tekstu. Za uporabu, vidjeti Upute.
+% Nije obavezno. Ako se ne zeli koristiti, onda ovaj blok staviti u komentar pomocu znaka %
+% Definicije su u Kratice.tex (ucitano u preambuli). Ispis pojmovnika:
+\iffastcompile
+\else
+\printnoidxglossary[type=\acronymtype,title=Pojmovnik]
+\fi
+%\pagestyle{plain}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%:::::::::::: blok za definiranje Sazetka/Abstracta rada 
+\begin{abstract}
+    \input{Sazetak}	  % sazetak rada i kljucne rijeci na HR i EN
+\end{abstract}
+
+
+%:::::::::::: PRILOZI (neobavezno) ::::::::::::::::::::
+% ispod \appendix zaglavlja pomocu \include dodati poglavlja s prilozima
+% ukoliko nemate priloga, ovaj blok linija staviti u komentar
+\appendix
+%\include{Prilog_1}  % odkomentiraj kad prilog bude spreman
+%\include{Prilog_2}  % itd.
+
+
+\end{document}

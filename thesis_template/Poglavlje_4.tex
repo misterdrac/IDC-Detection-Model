@@ -1,0 +1,440 @@
+\chapter{Eksperimentalni rezultati}
+\label{ch:rezultati}
+
+\section{Pregled eksperimentalnog tijeka}
+
+Istraživanje je provedeno kronološki, u nekoliko logički povezanih etapa koje zajedno čine cjelovitu priču od jednostavnog linearnog screeninga do potpuno prilagođenog dubokog modela. U svim etapama korišten je isti patient-level 5-fold protokol s prirodnom validacijom (28{,}39\,\% IDC), što omogućuje izravnu usporedbu metrika bez promjene evaluacijskog okvira.
+
+Kronološki slijed bio je sljedeći:
+
+\begin{enumerate}
+    \item Početna linearna usporedba šest backboneova sa \texttt{LinearSVC} i \texttt{class\_weight=balanced} (brza orijentacijska ljestvica).
+    \item Glavna linearna serija: prirodan naspram uravnoteženog treninga za svih šest arhitektura (GPU linear head, \texttt{class\_weight=none}).
+    \item Test utjecaja rezolucije ulaza na ConvNeXt-Tiny (128, 224, 256 piksela) u linearnom režimu.
+    \item Lagani CNN fine-tune ConvNeXt-Tiny (128 px) kao unutarnji baseline dubokog učenja.
+    \item Sustavna optimizacija hiperparametara dubokog fine-tunea po blokovima (rezolucija, broj epoha, learning rate, regularizacija, \texttt{pos\_weight}).
+    \item Dodatni eksperimenti s batch veličinom i learning rateom bez značajnog dobitka; eksponencijalno skaliranje epoha pokazalo blago pogoršanje.
+    \item Prošireno odmrzavanje backbonea (Korak 10 i Korak 11) --- najveći skok u projektu.
+    \item Test većeg modela ConvNeXt-Small (Korak 12) --- provjera kapaciteta arhitekture.
+\end{enumerate}
+
+Slika~\ref{fig:prauc_evolucija} vizualno sažima napredak ključnih konfiguracija po \gls{prauc}. Vidljivo je da linearni trag brzo doseže plato oko 0,83, lagani fine-tuning donosi skok na oko 0,86, koraci optimizacije na 224/256 px postupno pomiču rezultat prema 0,87 (Korak 9), dok potpuno odmrzavanje backbonea (Korak 11) donosi kvalitativno novu razinu performansi oko 0,90.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\linewidth]{prauc_evolucija_istrazivanja.png}
+    \caption[Evolucija PR-AUC kroz istraživanje]{Evolucija \gls{prauc} kroz ključne konfiguracije istraživanja (patient-level 5-fold CV, prirodna validacija). Isprekidana crta označava prag 0,87 postignut u optimiziranom fine-tune režimu prije potpunog odmrzavanja.}
+    \label{fig:prauc_evolucija}
+\end{figure}
+
+\section{Linearna usporedba backboneova}
+
+\subsection{Početni baseline}
+
+U ranijoj linearnoj usporedbi sa sklearn \texttt{LinearSVC} i \texttt{class\_weight=balanced} najbolji rezultat postigao je ConvNeXt-Tiny (PR-AUC 0,839, ROC-AUC 0,926), ispred ResNet50 i MobileNetV2. Inception v3 značajno je zaostajao (PR-AUC 0,754), što potvrđuje važnost usklađenosti arhitekture s ulaznom rezolucijom. Potpuni rezultati za svih šest backboneova dani su u tablici~\ref{tab:linear_baseline}.
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.15}
+    \centering
+    \small
+    \begin{tabular}{l c c c}
+        \toprule
+        Backbone & Točnost & ROC-AUC & PR-AUC \\
+        \midrule
+        ConvNeXt-Tiny & 0,870 $\pm$ 0,010 & 0,926 $\pm$ 0,009 & 0,839 $\pm$ 0,018 \\
+        ResNet50      & 0,865 $\pm$ 0,008 & 0,919 $\pm$ 0,006 & 0,825 $\pm$ 0,014 \\
+        MobileNetV2   & 0,860 $\pm$ 0,010 & 0,913 $\pm$ 0,010 & 0,811 $\pm$ 0,020 \\
+        EfficientNet-B0 & 0,852 $\pm$ 0,009 & 0,906 $\pm$ 0,008 & 0,797 $\pm$ 0,016 \\
+        ResNet18      & 0,852 $\pm$ 0,011 & 0,904 $\pm$ 0,010 & 0,789 $\pm$ 0,020 \\
+        Inception v3  & 0,840 $\pm$ 0,010 & 0,884 $\pm$ 0,008 & 0,754 $\pm$ 0,018 \\
+        \bottomrule
+    \end{tabular}
+    \caption[Početna linearna usporedba]{Početna linearna usporedba šest backboneova (zamrznuti embeddingi, \texttt{LinearSVC}
+    \label{tab:linear_baseline}, \texttt{class\_weight=balanced}, ulaz 128×128). Vrijednosti su srednja $\pm$ std preko 5 foldova.}
+\end{table}
+
+\subsection{Prirodan naspram uravnoteženog treninga}
+
+U glavnoj seriji eksperimenata (GPU linear head, \texttt{class\_weight=none}) treniranje na prirodnom trening skupu dosljedno je nadmašivalo undersampling na 50/50 za svih šest backboneova. ConvNeXt-Tiny na prirodnom treningu postigao je najviši PR-AUC (0,827 $\pm$ 0,020), čime je potvrđen kao kandidat za duboki fine-tune.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\linewidth]{prauc_natural_vs_balanced.png}
+    \caption[PR-AUC: prirodni naspram uravnoteženog treninga]{Usporedba PR-AUC po arhitekturi za prirodni i uravnoteženi trening skup (GPU linear head, ulaz 128×128, validacija prirodna). Vertikalne crte označavaju standardnu devijaciju preko 5 foldova.}
+    \label{fig:prauc_natural_vs_balanced}
+\end{figure}
+
+Na slici~\ref{fig:prauc_natural_vs_balanced} vizualno je vidljiv dosljedan pad \gls{prauc} pri uravnotežavanju treninga za svaku arhitekturu; najveća apsolutna razlika javlja se kod Inception v3 i ResNet18, dok su ConvNeXt-Tiny, MobileNetV2 i ResNet50 blizu jedna drugoj na vrhu ljestvice. Detaljne metrike za sve kombinacije backbone--trening dane su u tablici~\ref{tab:natural_vs_balanced}.
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.12}
+    \centering
+    \footnotesize
+    \begin{tabular}{l l c c c}
+        \toprule
+        Backbone & Trening & Točnost & ROC-AUC & PR-AUC \\
+        \midrule
+        ConvNeXt-Tiny   & natural  & 0,863 $\pm$ 0,011 & 0,918 $\pm$ 0,009 & 0,827 $\pm$ 0,020 \\
+        ConvNeXt-Tiny   & balanced & 0,844 $\pm$ 0,014 & 0,917 $\pm$ 0,009 & 0,821 $\pm$ 0,022 \\
+        \addlinespace
+        MobileNetV2     & natural  & 0,859 $\pm$ 0,010 & 0,910 $\pm$ 0,009 & 0,810 $\pm$ 0,022 \\
+        MobileNetV2     & balanced & 0,840 $\pm$ 0,011 & 0,908 $\pm$ 0,010 & 0,799 $\pm$ 0,025 \\
+        \addlinespace
+        ResNet50        & natural  & 0,858 $\pm$ 0,011 & 0,908 $\pm$ 0,008 & 0,809 $\pm$ 0,017 \\
+        ResNet50        & balanced & 0,836 $\pm$ 0,014 & 0,904 $\pm$ 0,008 & 0,794 $\pm$ 0,020 \\
+        \addlinespace
+        EfficientNet-B0 & natural  & 0,853 $\pm$ 0,009 & 0,906 $\pm$ 0,007 & 0,801 $\pm$ 0,014 \\
+        EfficientNet-B0 & balanced & 0,831 $\pm$ 0,011 & 0,906 $\pm$ 0,007 & 0,799 $\pm$ 0,015 \\
+        \addlinespace
+        ResNet18        & natural  & 0,852 $\pm$ 0,010 & 0,899 $\pm$ 0,010 & 0,789 $\pm$ 0,021 \\
+        ResNet18        & balanced & 0,829 $\pm$ 0,014 & 0,897 $\pm$ 0,010 & 0,777 $\pm$ 0,023 \\
+        \addlinespace
+        Inception v3    & natural  & 0,840 $\pm$ 0,010 & 0,879 $\pm$ 0,009 & 0,754 $\pm$ 0,018 \\
+        Inception v3    & balanced & 0,811 $\pm$ 0,009 & 0,874 $\pm$ 0,008 & 0,735 $\pm$ 0,020 \\
+        \bottomrule
+    \end{tabular}
+    \caption[Natural vs balanced train]{Usporedba prirodnog i uravnoteženog trening skupa (GPU linear head, \texttt{class\_weight=none}
+    \label{tab:natural_vs_balanced}, ulaz 128×128). Validacija uvijek prirodna.}
+\end{table}
+
+\subsection{Utjecaj rezolucije ulaza}
+
+Na ConvNeXt-Tiny modelu s prirodnim treningom testirane su rezolucije 128, 224 i 256 piksela. Najveći skok PR-AUC-a dogodio se pri prijelazu s 128 na 224 piksela; razlika između 224 i 256 bila je zanemariva ($\Delta$ PR-AUC $\approx$ 0,001). Rezultati su u tablici~\ref{tab:rezolucija_linear}.
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.2}
+    \centering
+    \begin{tabular}{c c c c}
+        \toprule
+        Rezolucija & Točnost & ROC-AUC & PR-AUC \\
+        \midrule
+        128×128 & 0,863 $\pm$ 0,011 & 0,918 $\pm$ 0,009 & 0,827 $\pm$ 0,020 \\
+        224×224 & 0,866 $\pm$ 0,010 & 0,921 $\pm$ 0,008 & 0,832 $\pm$ 0,019 \\
+        256×256 & 0,865 $\pm$ 0,010 & 0,921 $\pm$ 0,008 & 0,833 $\pm$ 0,018 \\
+        \bottomrule
+    \end{tabular}
+    \caption[Utjecaj rezolucije]{Utjecaj ulazne rezolucije na ConvNeXt-Tiny (prirodni trening, GPU linear head).}
+    \label{tab:rezolucija_linear}
+\end{table}
+
+Linearni trag zatvoren je na PR-AUC 0,833 (ulaz 256 px). Taj rezultat služi kao referentna točka koju duboki fine-tuning mora nadmašiti. Zanimljivo je da raniji \texttt{LinearSVC} baseline s \texttt{class\_weight=balanced} na 128 px postiže nešto viši \gls{prauc} (0,839) od GPU linear heada bez težina (0,827 na istoj rezoluciji), što sugerira da težinsko uravnotežavanje u klasifikatoru može djelomično kompenzirati neuravnoteženost, ali nije usporedivo 1:1 zbog različitog klasifikatora (SVM s kalibracijom naspram BCE + Adam).
+
+\subsection{Sažetak linearnog traga}
+
+Linearni trag potvrdio je očekivanja o utjecaju arhitekture, sastava trening skupa i rezolucije ulaza. Međutim, plato oko \gls{prauc} $\approx$ 0,83 pokazuje da zamrznuti embeddingi --- bez prilagodbe reprezentacija zadatku --- ne mogu samostalno doseći razine potrebne za ambicioznije ciljeve detekcije IDC-a.
+
+\section{Duboki fine-tune ConvNeXt-Tiny}
+
+\subsection{Od laganog fine-tunea do optimizacije}
+
+Lagani fine-tuning (ulaz 128 px, 2 epohe heada, 1 epoha fine-tuninga zadnje faze) postigao je PR-AUC oko 0,857 i već nadmašio zamrznuti linearni pristup. Time je potvrđena hipoteza da end-to-end učenje --- čak i u kratkom rasporedu --- donosi kvalitativno veći dobitak od promjene samo klasifikatora na vrhu zamrznutih značajki.
+
+Sustavna optimizacija provodila se kronološki, korak po korak: u svakom koraku mijenjala se jedna postavka (ili u Koraku 9 kombinacija povezanih postavki), a rezultat se uspoređivao s najboljom prethodnom konfiguracijom. Tablica~\ref{tab:ft_progression} sažima sve korake; u nastavku slijedi interpretacija.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.12}
+\footnotesize
+\begin{tabular}{l l c c c c c}
+\toprule
+Korak & Promjena & Rez. & Head & Fine-tune & PR-AUC & $\Delta$ PR \\
+\midrule
+--- & Lagani fine-tune (polazna točka) & 128 & 2 & 1 & 0,857 & --- \\
+1 & \texttt{image\_size} 128$\rightarrow$224 & 224 & 2 & 1 & 0,865 $\pm$ 0,016 & +0,008 \\
+2 & \texttt{ft\_epochs} 1$\rightarrow$3 & 224 & 2 & 3 & 0,869 $\pm$ 0,016 & +0,004 \\
+3 & \texttt{lr\_backbone} $2{\times}10^{-5}{\rightarrow}1{\times}10^{-5}$ & 224 & 2 & 3 & 0,868 $\pm$ 0,016 & $-$0,001 \\
+4 & \texttt{weight\_decay} $10^{-4}{\rightarrow}10^{-5}$ & 224 & 2 & 3 & 0,868 $\pm$ 0,016 & $-$0,001 \\
+5 & \texttt{pos\_weight} auto ($\approx$2,5)$\rightarrow$3,0 & 224 & 2 & 3 & 0,868 $\pm$ 0,016 & $-$0,001 \\
+6 & \texttt{pos\_weight} auto ($\approx$2,5)$\rightarrow$1,0 & 224 & 2 & 3 & 0,869 $\pm$ 0,017 & $\approx$0 \\
+7 & \texttt{head\_epochs} 2$\rightarrow$3 & 224 & 3 & 3 & 0,868 $\pm$ 0,013 & $-$0,001 \\
+8 & \texttt{ft\_epochs} 3$\rightarrow$5 (@224) & 224 & 3 & 5 & 0,870 $\pm$ 0,014 & +0,001 \\
+9 & \texttt{image\_size} 224$\rightarrow$256 (+ head 3, fine-tune 5) & 256 & 3 & 5 & 0,871 $\pm$ 0,014 & +0,002 \\
+10 & odmrzavanje 1$\rightarrow$2 bloka & 256 & 3 & 5 & 0,874 & +0,003 \\
+11 & odmrzavanje 2$\rightarrow$8 blokova (cijeli backbone) & 256 & 3 & 5 & 0,900 $\pm$ 0,015 & +0,029 \\
+\bottomrule
+\end{tabular}
+\caption{Kronološki koraci optimizacije ConvNeXt-Tiny fine-tunea (mean $\pm$ std, 5-fold). Stupci \textit{rez.}, \textit{head} i \textit{fine-tune} označavaju ulaznu rezoluciju (px), broj epoha učenja heada i broj epoha fine-tunea.}
+\label{tab:ft_progression}
+\end{table}
+
+Nakon Koraka 2 zadržana je konfiguracija s tri epohe fine-tunea i learning rateom backbonea $2 \times 10^{-5}$. Koraci 3--8 testirali su alternative koje nisu pouzdano poboljšale \gls{prauc}; tek kombinacija rezolucije 256, duljeg heada i duljeg fine-tunea (Korak 9), a zatim prošireno odmrzavanje (Koraci 10--11), donijela je sljedeći presudni skok. U nastavku svaki korak interpretira se s obzirom na tri pitanja: što je promijenjeno, što je dobiveno i što to govori o ponašanju ConvNeXt-Tiny modela na IDC detekciji.
+
+\subsection{Polazna točka --- lagani fine-tune}
+
+Prije sustavne optimizacije pokrenut je minimalni CNN protokol (128 px, dvije epohe heada, jedna epoha fine-tunea zadnje faze backbonea). PR-AUC 0,857 već je nadmašio najbolji linearni rezultat na istoj rezoluciji (0,827), što pokazuje da pretrenirani ConvNeXt već nosi korisne vizualne značajke, ali da ih zamrznuti embeddingi ne mogu u potpunosti prenijeti na histopatološki domen. Razlika od oko 0,03 boda potvrđuje da IDC detekcija zahtijeva prilagodbu reprezentacija, ne samo novi klasifikator na vrhu mreže. Lagani fine-tune poslužio je kao unutarnji baseline CNN traga i polazna točka za Korak 1.
+
+\subsection{Korak 1 --- utjecaj rezolucije ulaza}
+
+U Koraku 1 rezolucija ulaza povećana je s 128 na 224 piksela, uz nepromijenjen raspored učenja (dvije epohe heada, jedna epoha fine-tunea). PR-AUC je porastao s 0,857 na 0,865 ($\Delta = +0{,}008$), uz ROC-AUC 0,938 i točnost 0,866. To je najveći pojedinačni dobitak u ranoj fazi optimizacije hiperparametara.
+
+Za model to znači sljedeće: izvorni uzorci 50×50 px pri skaliranju na 128 px gube morfološke detalje relevantne za IDC (granice invazije, tekstura strome, oblik nukleusa). Kad se cijela mreža dodatno uči end-to-end, veća ulazna rezolucija omogućuje backboneu da izvuče finije obrasce nego u linearnom režimu --- zamrznuti linearni model na 224 px postiže samo 0,832 PR-AUC, dok CNN fine-tuning na istoj rezoluciji daje 0,865. Razlika od oko 0,033 pokazuje da prilagodba konvolucijskih slojeva histopatološkim uzorcima donosi znatno više od povećanja rezolucije samo na zamrznutim značajkama.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{c c c c c c}
+        \toprule
+        Fold & 0 & 1 & 2 & 3 & 4 \\
+        \midrule
+        PR-AUC & 0,874 & 0,833 & 0,872 & 0,871 & 0,875 \\
+        \bottomrule
+    \end{tabular}
+    \caption{PR-AUC po validacijskom foldu (Korak 1).}
+    \label{tab:korak1_fold}
+\end{table}
+
+Validacijski fold 1 ponovno najslabiji (0,833), što upućuje na pacijent-specifičnu varijabilnost, a ne na grešku protokola (tablica~\ref{tab:korak1_fold}). Rezolucija 224 px zadržana je u svim sljedećim koracima do Koraka 9.
+
+\subsection{Korak 2 --- broj epoha fine-tunea}
+
+Korak 2 povećao je broj epoha fine-tunea zadnje faze s 1 na 3, uz fiksnu rezoluciju 224 px. PR-AUC je narastao na 0,869 ($\Delta = +0{,}004$), a vrijeme runa s oko 42 na oko 68 minuta.
+
+Jedna epoha fine-tunea odmrznutog završnog bloka backbonea nije dovoljna da se ImageNet reprezentacije u potpunosti prilagode H\&E histopatologiji: model još nije stabilizirao granicu između IDC pozitivnih i negativnih uzoraka na razini rangiranja. Tri epohe fine-tunea daju konzistentan, iako manji dobitak od Koraka 1 --- što sugerira da nakon početne prilagodbe reprezentacija povrat od dodatnog učenja opada (vidi Korak 8). Konfiguracija s tri epohe fine-tunea postala je referentna točka za Korake 3--8; learning rate backbonea $2 \times 10^{-5}$ i tri epohe fine-tunea zadržani su kao polazna točka sve dok prošireno odmrzavanje ne postane glavni faktor napretka.
+
+\subsection{Korak 3 --- learning rate backbonea}
+
+Korak 3 smanjio je learning rate backbonea s $2 \times 10^{-5}$ na $1 \times 10^{-5}$, ostale postavke ostale nepromijenjene. PR-AUC je pao na 0,868 ($\Delta = -0{,}001$); razlike po foldovima bile su unutar $\pm 0{,}002$ (tablica~\ref{tab:korak2_vs_korak3}).
+
+Sporiji learning rate teoretski bi trebao stabilizirati prilagodbu pretreniranih težina, ali na ovom zadatku i uz odmrzavanje samo zadnje faze backbonea učenje postaje presporo: model ne stigne dovoljno promijeniti reprezentacije unutar tri epohe fine-tunea. To govori da ConvNeXt-Tiny na IDC uzorcima tolerira umjeren learning rate backbonea --- pretrenirane niske razine značajki ne treba ``štedjeti'' preagresivno kad se prilagođava samo završni blok. Zato je zadržan learning rate $2 \times 10^{-5}$.
+
+\subsection{Korak 4 --- L2 regularizacija}
+
+L2 regularizacija (jednadžba~\eqref{eq:l2_reg}) sprječava prevelike težine mreže i time smanjuje rizik pretreniranja. U Koraku 4 smanjena je jačina regularizacije --- \texttt{weight\_decay} s $10^{-4}$ na $10^{-5}$ --- uz istu bazu kao Korak 2. PR-AUC ostao je 0,868 ($\Delta = -0{,}001$), s istim obrascem po foldovima kao u Koraku 3.
+
+Slabija L2 regularizacija dopušta veće težine, ali nije donijela bolje rangiranje IDC uzoraka --- model nije ograničen pretreniranjem na razini težina, nego kapacitetom prilagodbe dok je zamrznut veći dio backbonea. Vrijednost $10^{-4}$ ostala je u svim kasnijim runovima jer daje blagu kaznu na prevelike težine bez smanjenja PR-AUC-a. Za ConvNeXt-Tiny na ovom zadatku standardna regularizacija iz transfer learning literature ($\lambda = 10^{-4}$) dovoljna je; nije potrebno posebno slabliti ili pojačavati \texttt{weight\_decay}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{c c c c}
+        \toprule
+        Fold & Korak 2 & Korak 3 & $\Delta$ PR \\
+        \midrule
+        0 & 0,874 & 0,875 & +0,001 \\
+        1 & 0,838 & 0,836 & $-$0,001 \\
+        2 & 0,877 & 0,876 & $-$0,001 \\
+        3 & 0,882 & 0,880 & $-$0,002 \\
+        4 & 0,874 & 0,874 & $\approx$0 \\
+        \midrule
+        Srednja & 0,869 & 0,868 & $-$0,001 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Usporedba Koraka 2 i Koraka 3 po validacijskom foldu (PR-AUC).}
+    \label{tab:korak2_vs_korak3}
+\end{table}
+
+\subsection{Korak 5 --- jače uteživanje IDC klase}
+
+Korak 5 postavio je \texttt{pos\_weight} na 3,0 umjesto automatske vrijednosti iz omjera klasa u trening foldu (2,52). PR-AUC je ostao 0,868 ($\Delta = -0{,}001$), ali se promijenio profil pogrešaka na pragu 0,5: odziv porastao na oko 0,878, preciznost pala na oko 0,710.
+
+Jače uteživanje pozitivne klase u BCE gubitku potiče model da češće predviđa IDC, što na fiksnom pragu 0,5 izgleda kao više pronađenih tumora, ali ne poboljšava kvalitetu cjelokupne PR krivulje. Za IDC detekciju to je važno: primarna metrika (PR-AUC) mjeri rangiranje uzoraka pri svim pragovima, a ne samo jednu operativnu točku. S obzirom na prirodnu prevalenciju IDC-a od 28{,}39\,\% u validaciji, automatski \texttt{pos\_weight} već uravnotežava gubitak bez ručnog pojačavanja; agresivnije uteživanje nije bilo potrebno.
+
+\subsection{Korak 6 --- bez uteživanja u gubitku}
+
+Korak 6 postavio je \texttt{pos\_weight} na 1,0 (bez uteživanja IDC klase). PR-AUC je ostao 0,869 ($\Delta \approx 0$), ali su točnost i preciznost na pragu 0,5 porasle (točnost oko 0,882, preciznost oko 0,808), dok je odziv pao na oko 0,766.
+
+Bez uteživanja model optimizira za dominantnu negativnu klasu i rjeđe označava uzorke kao IDC --- klinički bi to značilo više propuštenih tumora pri istom pragu. PR-AUC se gotovo ne mijenja jer ROC/PR krivulje i dalje ocjenjuju model na cijelom spektru pragova. Zaključak za naš model: neuravnoteženost u trening skupu bolje je adresirati automatskim \texttt{pos\_weight} nego potpuno isključiti uteživanje; za odabir modela PR-AUC ostaje pouzdanija metrika od točnosti na pragu 0,5.
+
+\subsection{Korak 7 --- duljina učenja heada}
+
+Korak 7 produžio je učenje klasifikacijskog heada s 2 na 3 epoha, uz tri epohe fine-tunea na 224 px. PR-AUC je pao na 0,868 ($\Delta = -0{,}001$); na foldu 3 pad je bio najizrazitiji ($-$0,009 u odnosu na Korak 2).
+
+Duži head sam po sebi, na istoj rezoluciji i uz isti opseg odmrzavanja, ne donosi bolje rangiranje --- head se brzo prilagodi binarnom zadatku u dvije epohe, a treća epoha može lagano prefitirati na specifične obrasce trening folda bez koristi za validaciju. Ipak, tri epohe heada zadržane su u lancu jer u kombinaciji s pet epoha fine-tunea i rezolucijom 256 (Korak 9) doprinose stabilnijem polaznom stanju prije fine-tunea backbonea. Hiperparametri u ovom zadatku djeluju nelinearno: pojedinačna promjena koja sama po sebi ne pomaže može biti korisna u drugoj kombinaciji postavki.
+
+\subsection{Korak 8 --- više epoha fine-tunea na 224 px}
+
+Korak 8 produžio je fine-tune s 3 na 5 epoha, uz tri epohe heada i rezoluciju 224 px. PR-AUC je porastao na 0,870 ($\Delta = +0{,}001$), uz produženje runa s oko 68 na oko 104 minute.
+
+Dobitak je marginalan u odnosu na trošak vremena --- pet epoha fine-tuninga na 224 px ne zatvaraju jaz prema linearnom plato od oko 0,83 dodatnim hiperparametrima, nego samo blago pomiču rangiranje. To sugerira da je uz odmrzavanje samo zadnje faze backbonea model brzo doseže lokalni maksimum: reprezentacije u posljednjem bloku ne mogu samostalno kodirati sve morfološke varijacije IDC-a po pacijentima. Korak 8 potvrđuje da daljnje ``kopanje'' u broju epoha bez proširenja odmrzavanja nema smisla --- što je motiviralo prijelaz na rezoluciju 256 i zatim Korake 10--11.
+
+\subsection{Korak 9 --- rezolucija 256 pri ograničenom odmrzavanju}
+
+Korak 9 kombinira rezoluciju 256×256, tri epohe heada i pet epoha fine-tunea, uz odmrzavanje samo zadnje faze backbonea. PR-AUC je 0,871 $\pm$ 0,014 --- prvi put iznad 0,87. Mijenjaju se tri postavke odjednom (nije izolirana ablacija), ali rezultat pokazuje gornju granicu konfiguracije s jednim odmrznutim blokom.
+
+U odnosu na linearni trag na 256 px (PR-AUC 0,833) model je bolji za 0,038 boda, ali u odnosu na Korak 1 (128→224) daljnji skok 224→256 daje samo +0,002 do +0,006 ovisno o usporedbi --- rezolucija sama po sebi više nije glavni faktor. Plateau oko 0,871 govori da ConvNeXt-Tiny s djelomičnim fine-tuneom ne može dalje značajno poboljšati detekciju IDC-a samo podešavanjem epoha, learning ratea ili težina u gubitku. Sljedeći logičan korak bio je odmrzavanje šireg dijela backbonea kako bi se prilagodile i niskorazinske značajke (boja H\&E, tekstura strome, rubovi invazije).
+
+\subsection{Evolucija metrika kroz epohe (Korak 2)}
+
+Na ilustrativnom validacijskom foldu praćen je razvoj metrika (Init $\rightarrow$ učenje heada $\rightarrow$ fine-tune) za konfiguraciju blizu Koraka 2. Prije učenja ImageNet model ima \gls{prauc} oko 0,38 --- gotovo neupotrebljiv za IDC rangiranje bez adaptacije. Nakon prve epohe učenja heada \gls{prauc} skače na 0,84; nakon tri epohe fine-tunea dostiže 0,876. Najveći prirast u fazi fine-tunea događa se između prve i druge epohe (+0,006 PR-AUC).
+
+Taj obrazac potvrđuje dvofazni protokol: head brzo postavlja binarnu granicu na pretreniranim značajkama, a fine-tune zadnje faze dodatno usklađuje reprezentacije s morfološkim detaljima IDC-a. Većina korisnog signala stječe se u ranim epohama fine-tunea, što opravdava kasnije spremanje \texttt{best\_tag} checkpointa umjesto automatskog uzimanja zadnje epohe.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{l c c c c}
+        \toprule
+        Faza & ROC-AUC & PR-AUC & Točnost & Odziv \\
+        \midrule
+        Init (prije učenja) & 0,623 & 0,381 & 0,706 & 0,123 \\
+        Učenje heada 1/2 & 0,926 & 0,840 & 0,862 & 0,818 \\
+        Učenje heada 2/2 & 0,928 & 0,842 & 0,869 & 0,742 \\
+        Fine-tune 1/3 & 0,937 & 0,864 & 0,862 & 0,872 \\
+        Fine-tune 2/3 & 0,940 & 0,870 & 0,874 & 0,844 \\
+        Fine-tune 3/3 & 0,943 & 0,876 & 0,875 & 0,855 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Evolucija metrika na ilustrativnom foldu (konfiguracija blizu Koraka 2, ulaz 224 px).}
+    \label{tab:epoha_evolucija}
+\end{table}
+
+\subsection{Dodatni pokušaji bez dobitka}
+
+Nakon Koraka 9 testirani su veći batch, akumulacija gradijenta, širi raspon learning ratea i udvostručavanje epoha (head 6, fine-tune 10). Nijedan pokušaj nije pouzdano nadmašio PR-AUC 0,871; udvostručavanje epoha smanjilo je \gls{prauc} za oko 0,002, što je signal pretreniranja uz ograničeno odmrzavanje.
+
+Ti rezultati potvrđuju da ConvNeXt-Tiny s djelomično odmrznutim backboneom nije limitiran brojem epoha ili veličinom batcha, nego time što većina mreže ostaje fiksirana na ImageNet reprezentacijama. Daljnje povećavanje trajanja učenja bez proširenja odmrzavanja troši GPU vrijeme bez klinički relevantnog napretka u PR-AUC-u --- što je opravdalo prelazak na Korake 10 i 11.
+
+\subsection{Korak 10 --- odmrzavanje dva bloka backbonea}
+
+Korak 10 odmrznuo je dva bloka u \texttt{model.features} umjesto samo zadnje faze, uz istu konfiguraciju kao Korak 9 (256 px, head 3, fine-tune 5). PR-AUC je porastao na 0,874 ($\Delta = +0{,}003$), uz neznatno produženje runa (132 min).
+
+Dobitak je mali, ali konzistentan: prilagodba jednog dodatnog bloka omogućuje finiju reprezentaciju tekstura koje razlikuju IDC od strome, no i dalje je većina niskorazinskih filtera zamrznuta. Korak 10 pokazuje da opseg odmrzavanja, a ne fine-tune learning rate ili broj epoha, postaje dominantan faktor nakon platea oko 0,871. To je bio most prema potpunom odmrzavanju u Koraku 11.
+
+\subsection{Korak 11 --- potpuno odmrzavanje backbonea}
+
+Korak 11 odmrznuo je svih osam blokova ConvNeXt-Tiny backbonea, s batchom 16 i akumulacijom gradijenta (2 koraka) zbog ograničenja VRAM-a. PR-AUC je skočio na 0,900 $\pm$ 0,015 ($\Delta = +0{,}029$ naspram Koraka 9, $+0{,}067$ naspram linearnog 256 px), uz ROC-AUC 0,954 i točnost 0,891.
+
+To je najveći skok u cijelom projektu i ključni nalaz za model: IDC detekcija na H\&E uzorcima zahtijeva prilagodbu cijelog spektra reprezentacija --- od niskorazinskih obrazaca bojenja i teksture do visokorazinske morfologije invazije. Dok je zamrznut veći dio backbonea, model je mogao fino podesiti samo završni blok i ostajao je blizu platoa. Potpuno odmrzavanje omogućilo je preusmjeravanje ImageNet priora na histopatološki domen bez gubitka stabilnosti učenja (zadržani learning rate $2 \times 10^{-5}$ za backbone i automatski \texttt{pos\_weight}).
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{l c c c c c}
+\toprule
+Korak & Odmrzavanje & PR-AUC & ROC-AUC & Točnost & Vrijeme (min) \\
+\midrule
+9 & zadnja faza & 0,871 $\pm$ 0,014 & 0,941 $\pm$ 0,007 & 0,872 $\pm$ 0,007 & 128 \\
+10 & 2 bloka & 0,874 & 0,942 & 0,873 & 132 \\
+11 & cijeli backbone & 0,900 $\pm$ 0,015 & 0,954 $\pm$ 0,009 & 0,891 $\pm$ 0,011 & 228 \\
+\bottomrule
+\end{tabular}
+    \caption{Korak 9, 10 i 11 --- utjecaj opsega odmrzavanja (ulaz 256 px, head 3, fine-tuning 5).}
+    \label{tab:unfreeze}
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{c c c c c c}
+        \toprule
+        Fold & 0 & 1 & 2 & 3 & 4 \\
+        \midrule
+        PR-AUC (Korak 11) & 0,902 & 0,871 & 0,905 & 0,917 & 0,903 \\
+        PR-AUC (Korak 9)  & 0,877 & 0,844 & 0,876 & 0,882 & 0,877 \\
+        \bottomrule
+    \end{tabular}
+    \caption{PR-AUC po validacijskom foldu --- Korak 11 naspram Koraka 9.}
+    \label{tab:korak11_fold}
+\end{table}
+
+Validacijski fold 1 i dalje najslabiji (0,871), ali je u odnosu na Korak 9 (0,844) znatno bolji (tablica~\ref{tab:korak11_fold}). Najbolji checkpointi uglavnom su u prvim dvjema epohama fine-tunea (tablica~\ref{tab:korak11_epoha}), što potvrđuje da kasnije epohe lagano overfitiraju na trening fold --- zato se u protokolu koristi \texttt{best\_tag}, a ne zadnja epoha.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{l c c c c}
+        \toprule
+        Checkpoint & PR-AUC & ROC-AUC & Točnost & F1 \\
+        \midrule
+        Init & 0,241 & 0,422 & 0,467 & 0,305 \\
+        Učenje heada 3 & 0,845 & 0,933 & 0,857 & 0,771 \\
+        Fine-tune 1 & 0,897 & 0,953 & 0,891 & 0,814 \\
+        Fine-tune 2 & 0,898 & 0,955 & 0,894 & 0,819 \\
+        Fine-tune 3 & 0,894 & 0,953 & 0,889 & 0,816 \\
+        Fine-tune 4 & 0,889 & 0,949 & 0,892 & 0,815 \\
+        Fine-tune 5 & 0,879 & 0,947 & 0,889 & 0,811 \\
+        Final (best ckpt) & 0,900 & 0,954 & 0,891 & 0,817 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Evolucija metrika kroz epohe --- Korak 11, srednja po 5 foldova.}
+    \label{tab:korak11_epoha}
+\end{table}
+
+U tablici~\ref{tab:korak11_epoha} vidljivo je da četvrta i peta epoha fine-tunea ne poboljšavaju rezultat --- model na IDC uzorcima najbolje generalizira ranije u fazi fine-tunea, prije nego što počne prilagođavati trening-specifične varijacije bojenja i preparata.
+
+\section{ConvNeXt-Small (Korak 12)}
+
+Nakon Koraka 11 daljnje fino podešavanje hiperparametara na ConvNeXt-Tiny dalo bi vrlo male razlike --- learning rate, broj epoha i težine u gubitku već su bili blizu platea, a svaki novi pokušaj trošio je sate GPU vremena za dobitak unutar šuma validacije ($\Delta$ \gls{prauc} često $< 0{,}003$). Umjesto beskonačnog ``kopanja'' u fine-tune iste arhitekture, odlučeno je promijeniti dimenziju eksperimenta: primijeniti \emph{istu} metodologiju na \emph{većoj} mreži iz iste obitelji i vidjeti hoće li kapacitet modela donijeti mjerljiv, a ne samo marginalan napredak.
+
+ConvNeXt-Small (Korak 12) koristi identičan protokol kao Korak 11: rezolucija 256 px, tri epohe heada, pet epoha fine-tunea, potpuno odmrzavanje backbonea, prirodni trening skup i patient-level 5-fold validacija. Jedina sustavna razlika jest arhitektura --- više parametara i bogatije reprezentacije. Zbog većeg modela korišten je batch 8 s akumulacijom 4 (efektivni batch 32).
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{l c c c}
+\toprule
+Metrika & Korak 11 (Tiny) & Korak 12 (Small) & $\Delta$ \\
+\midrule
+PR-AUC & 0,900 $\pm$ 0,015 & 0,903 $\pm$ 0,015 & +0,003 \\
+ROC-AUC & 0,954 $\pm$ 0,009 & 0,956 $\pm$ 0,008 & +0,002 \\
+Točnost & 0,891 $\pm$ 0,011 & 0,883 $\pm$ 0,013 & $-$0,009 \\
+Odziv & 0,855 $\pm$ 0,046 & 0,903 $\pm$ 0,024 & +0,048 \\
+Preciznost & 0,785 $\pm$ 0,032 & 0,743 $\pm$ 0,032 & $-$0,043 \\
+F1 & 0,817 $\pm$ 0,018 & 0,814 $\pm$ 0,017 & $-$0,003 \\
+Vrijeme (min) & 228 & 542 & +314 \\
+\bottomrule
+\end{tabular}
+\caption{Usporedba Koraka 11 (ConvNeXt-Tiny) i Koraka 12 (ConvNeXt-Small).}
+    \label{tab:small_vs_tiny}
+\end{table}
+
+Korak 12 postiže najviši \gls{prauc} u projektu (0,903), ali razlika u odnosu na Korak 11 iznosi samo 0,003 --- unutar standardne devijacije po foldovima ($\approx$ 0,015). Small model troši oko 2,4 puta više vremena. Profil pogreške se mijenja: viši odziv (+0,048), niža preciznost ($-$0,043) na pragu 0,5 --- Small češće označava uzorke kao IDC-pozitivne.
+
+Zaključak Koraka 12: veća arhitektura na istom protokolu daje mali, gotovo marginalan dobitak po \gls{prauc}, uz znatno veći računalni trošak. To potvrđuje opravdanost odluke da se nakon Koraka 11 fokus prebacio s daljnjeg fine-tunea Tiny modela na test kapaciteta mreže, a ne na beskonačno podešavanje hiperparametara.
+
+\section{Cjelokupna usporedna ljestvica}
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabular}{l c c c c}
+\toprule
+Metoda & Rez. & PR-AUC & ROC-AUC & Točnost \\
+\midrule
+Linear SVM + weights & 128 & 0,839 & 0,926 & 0,870 \\
+Linear GPU, natural & 256 & 0,833 & 0,921 & 0,865 \\
+CNN lagani fine-tune & 128 & 0,857 & 0,934 & 0,862 \\
+Korak 9 (Tiny, zadnja faza) & 256 & 0,871 & 0,941 & 0,872 \\
+Korak 11 (Tiny, puni fine-tune) & 256 & 0,900 & 0,954 & 0,891 \\
+Korak 12 (Small, puni fine-tune) & 256 & 0,903 & 0,956 & 0,883 \\
+\bottomrule
+\end{tabular}
+\caption{Usporedna ljestvica metoda (patient-level 5-fold CV, prirodna validacija).}
+    \label{tab:ljestvica}
+\end{table}
+
+Tablica~\ref{tab:ljestvica} sažima ključne točke istraživanja. U odnosu na najbolji linearni rezultat (0,833), Korak 11 postiže +0,067, Korak 12 +0,070 \gls{prauc}. U odnosu na Korak 9 (0,871), potpuno odmrzavanje u Koraku 11 donosi +0,029.
+
+\section{Varijabilnost po foldovima}
+
+Kroz sve eksperimente validacijski fold 1 dosljedno je najslabiji. Usporedba PR-AUC-a po foldovima za Korak 2 i Korak 11 dana je u tablici~\ref{tab:fold_k2_k11}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{c c c c c c}
+        \toprule
+        Fold & 0 & 1 & 2 & 3 & 4 \\
+        \midrule
+        PR-AUC (Korak 2)  & 0,874 & 0,838 & 0,877 & 0,882 & 0,874 \\
+        PR-AUC (Korak 11) & 0,902 & 0,871 & 0,905 & 0,917 & 0,903 \\
+        \bottomrule
+    \end{tabular}
+    \caption{PR-AUC po validacijskom foldu --- Korak 2 naspram Koraka 11.}
+    \label{tab:fold_k2_k11}
+\end{table}
+
+Na foldu 1 Korak 11 postiže 0,871 --- znatno bolje nego Korak 2 (0,838), ali i dalje najslabiji među pet foldova.
+
+Standardne devijacije po foldovima kreću se oko 0,014--0,020 za \gls{prauc}, što je očekivano za patient-level validaciju na medicinskim podacima s 279 pacijenata. Takva varijabilnost naglašava važnost izvještavanja srednje vrijednosti i raspona preko svih foldova, a ne samo najboljeg pojedinačnog folda.
+
+\subsection{Zašto fold 1 odstupa}
+
+Mogući uzroci slabijeg učinka na foldu 1 uključuju: (i) specifičnu distribuciju morfologije IDC-a među pacijentima u tom podskupu; (ii) razlike u kvaliteti bojenja ili priprema uzoraka unutar preparata tih pacijenata; (iii) veći udio graničnih uzoraka s nejednoznačnim oznakama. Bez dodatne kliničke metapodatke o pacijentima te se hipoteze ne mogu potvrditi, ali dosljednost obrasca kroz više neovisnih eksperimenata govori u prilog strukturalne razlike folda, a ne slučajne fluktuacije.
+
+Analiza evolucije metrika kroz epohe (Init $\rightarrow$ učenje heada $\rightarrow$ fine-tune) na reprezentativnom foldu pokazuje da \gls{prauc} najviše raste tijekom faze fine-tunea, te da najbolji checkpoint često nije zadnja epoha --- što opravdava praćenje \texttt{best\_tag} po foldu umjesto automatskog uzimanja zadnje epohe.
+
+\section{Sažetak poglavlja}
+
+Eksperimentalni rezultati pokazuju jasan napredak: linearni trag $\rightarrow$ lagani fine-tune $\rightarrow$ Koraci 1--9 $\rightarrow$ Korak 11 (0,900) $\rightarrow$ Korak 12 (0,903). Najveći skok donosi potpuno odmrzavanje backbonea, ne daljnje podešavanje hiperparametara na istoj arhitekturi.

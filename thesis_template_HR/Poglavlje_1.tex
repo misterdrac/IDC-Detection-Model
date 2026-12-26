@@ -1,0 +1,286 @@
+\chapter{Uvod}
+\label{ch:uvod}
+
+\section{Motivacija istraživanja}
+
+Ovaj je rad nastao iz samostalnog projekta započetog krajem 2025.\ godine. Motivacija za istraživanje može se sažeti u tri međusobno povezane komponente.
+
+\paragraph{Edukativna motivacija.}
+Primarni je poticaj bio naučiti osnove strojnog učenja na konkretnom, realnom problemu. Umjesto apstraktnih primjera, odabrano je područje medicinske analize slika u kojem je moguće proći cjelokupan tijek rada: priprema podataka, podjela na skupove za treniranje i validaciju, odabir modela, treniranje, evaluacija i interpretacija rezultata. Takav pristup omogućio je stjecanje praktičnih vještina u radu s Python ekosustavom, dubokim okvirima za učenje i GPU infrastrukturom.
+
+\paragraph{Istraživačka motivacija.}
+Druga je komponenta bila potencijalni razvoj modela koji pouzdano predviđa prisutnost IDC-a u pojedinom slikovnom uzorku. Cilj nije bio klinički produkt spreman za primjenu, već sustavna procjena toga koliko dobar učinak mogu postići suvremene \gls{cnn} arhitekture uz reproducibilan eksperimentalni protokol. Poseban naglasak stavljen je na metrike koje su relevantne u neuravnoteženim uvjetima (odjeljak~\ref{sec:metrike_krivulja}).
+
+\paragraph{Osobna motivacija.}
+Treći je motiv upoznavanje s područjem strojnog učenja koje autor rada do tada nije sustavno proučavao. Projekt je omogućio ulazak u temu od nule, uz postupno usvajanje teorijskih pojmova i njihovu primjenu u eksperimentalnom okruženju. Iz tog je razloga rad sadrži i dokumentiran razvoj metodologije kroz više faza, što olakšava praćenje napretka i učenja tijekom trajanja projekta.
+
+\section{Uvod u problematiku}
+
+Ovaj rad nalazi se na sjecištu medicinske histopatologije i računalne analize slika \cite{fuchs2011computational,gurcan2009histopathological}. Konkretni problem koji se istražuje jest automatsko prepoznavanje \gls{idc} u malim mikroskopskim uzorcima tkiva dojke. Takav zadatak pripada širem području računalne patologije, u kojem se pokušava podržati ili ubrzati dijagnostički proces analizom digitaliziranih preparata, bez zamjene stručnog medicinskog procjene.
+
+Prije nego što se uđe u detalje metoda strojnog učenja, potrebno je razumjeti klinički i biološki kontekst problema. Konačna dijagnoza raka dojke ne proizlazi iz jedne slike ili jednog algoritma, nego iz cjelokupnog dijagnostičkog lanca koji uključuje klinički pregled, radiološka snimanja, uzorkovanje tkiva i mikroskopsku analizu. U tom lancu histopatolog ima presudnu ulogu: na temelju bojenih preparata procjenjuje vrstu tumora, stupanj invazije i druge značajke koje utječu na liječenje.
+
+Istodobno, pregled cijelog digitalnog preparata visoke rezolucije zahtijeva značajan vremenski angažman. Patolog mora sustavno pregledati velik broj mikroskopskih polja, često organiziranih u manje slikovne uzorke koji se mogu obrađivati računalom. Upravo na toj razini --- pojedinačnom uzorku iz preparata --- postavlja se pitanje koje ovaj rad istražuje: može li model pouzdano razlikovati uzorke s prisutnošću \gls{idc} od onih bez nje, na temelju morfoloških obrazaca vidljivih u slici?
+
+U sljedećim odjeljcima najprije se opisuje uloga histopatologije u dijagnostici raka dojke, zatim sam oboljeli proces --- \gls{idc} --- kao cilj detekcije, uključujući morfološke značajke koje čine zadatak klasifikacije za računalo teškim, ali i relevantnim. Tek nakon toga slijedi uvod u strojno učenje i konvolucijske neuronske mreže kao tehnologiju korištenu u istraživanju.
+
+\section{Rak dojke i uloga histopatologije}
+
+Rak dojke spada među najčešće maligne bolesti kod žena u svijetu i predstavlja značajan javnozdravstveni problem zbog visoke učestalosti, složenosti dijagnostike i potrebe za pravovremenim započinjanjem liječenja \cite{who2020cancer,siegel2020cancer}. U kliničkoj praksi konačna dijagnoza i procjena biološkog ponašanja tumora temelje se, između ostaloga, na mikroskopskom pregledu histopatoloških preparata dojke. Patolog procjenjuje morfologiju stanica, arhitekturu tkiva, prisutnost invazije i druge histološke značajke koje zajedno omogućuju razlikovanje benignih promjena od malignih procesa \cite{robbins2021pathologic,janowczyk2016deep}.
+
+\gls{wsi} digitalizirani je snimak cijelog staklenog histopatološkog preparata visoke povećavanja. Takva datoteka može sadržavati milijarde piksela i pokrivati područje mnogo veće od jednog mikroskopskog polja vida. Zbog toga je pregled cijelog \gls{wsi} zahtjevan čak i za iskusnog patologa: stručnjak mora sustavno pregledavati preparat na više razina povećanja, proći kroz ogroman broj mikroskopskih polja i dulje vrijeme održavati koncentraciju kako ne bi previdio manja, ali klinički značajna područja. Umor, neujednačeno pokrivanje preparata i među-promatračke razlike stoga ostaju praktični izazovi u rutinskom pregledu \cite{litjens2017survey,cruz2014accurate,madabhushi2016image,campanella2019clinical}.
+
+U rutinskom radu patolog često radi s manjim slikovnim uzorcima --- isječcima iz \gls{wsi} --- koji se mogu analizirati i računalno. Takav pristup omogućuje primjenu metoda strojnog učenja na lokalnoj razini, uz zadržavanje veze s kliničkim kontekstom cijelog preparata.
+
+\section{Invazivni duktalni karcinom}
+
+\subsection{Definicija i kliničko značenje}
+
+\gls{idc} najčešći je histološki podtip karcinoma dojke i čini značajan udio svih dijagnostificiranih slučajeva \cite{robbins2021pathologic,eslami2021deep}. Za razliku od karcinoma \textit{in situ}, kod kojega atipične stanice ostaju ograničene unutar bazalne membrane duktusa, \gls{idc} obilježava prodor malignih epitelnih stanica u okolni strom. Invazivni rast povezan je s mogućnošću širenja bolesti na regionalne limfne čvorove i udaljene organe, stoga je njegova pravovremena identifikacija od presudne važnosti za daljnju terapijsku odluku \cite{siegel2020cancer}.
+
+U svakodnevnom kliničkom tijeku rada sumnja na malignitet može proizići iz kombinacije kliničkog pregleda, radioloških nalaza (mamografija, ultrazvuk, magnetska rezonancija) i biopsijskog uzorkovanja. Međutim, konačna potvrda i tipiziranje tumora ostaju u domeni patomorfologije, gdje se na temelju bojenih preparata donosi dijagnoza i procjena prognostičkih čimbenika.
+
+\subsection{Otkrivanje i dijagnostički postupak}
+
+Dijagnostički lanac u slučaju sumnje na rak dojke obično uključuje sljedeće korake:
+\begin{enumerate}
+    \item Klinička i radiološka procjena --- identifikacija sumnjive lezije i planiranje uzorkovanja.
+    \item Biopsija ili operativni uzorak --- prikupljanje tkiva dojke.
+    \item Histopatološka obrada --- fiksiranje, rezanje, bojenje (najčešće hematoksilin--eozin, H\&E) i izrada staklenih preparata.
+    \item Mikroskopska analiza --- pregled morfologije i formuliranje dijagnoze.
+\end{enumerate}
+
+U kontekstu ovog rada naglasak je stavljen na mikroskopsku razinu, odnosno na automatsku analizu slikovnih uzoraka koji pripadaju preparatima dojke. Cilj nije zamijeniti patologa, već istražiti u kojoj mjeri računalni model može pouzdano prepoznati prisutnost \gls{idc} na razini pojedinog uzorka i time doprinijeti razumijevanju mogućnosti automatizirane podrške u pregledu velikih količina mikroskopskih podataka \cite{janowczyk2016deep,bandi2018from}.
+
+\subsection{Prepoznavanje IDC-a u histopatološkim preparatima}
+
+Prepoznavanje \gls{idc} temelji se na procjeni više morfoloških značajki koje iskusni patolog integrira u cjelovitu dijagnostičku sliku \cite{komura2018machine,litjens2016deep}. Među najvažnijima ističu se:
+\begin{itemize}
+    \item Arhitektura --- gubitak uredne duktalne organizacije i pojava infiltrativnih struktura u stromi.
+    \item Citološke značajke --- povećanje stanica, pleomorfizam (različitost u veličini, obliku i boji stanica i njihovih jezgara unutar istog uzorka), promjene u odnosu veličine i oblika jezgra.
+    \item Odnos stanica i strome --- prisutnost nestandardno raspoređenih epitelnih skupina unutar fibroznog ili ćelijskog strome.
+    \item Prateće promjene --- reakcije strome, moguća prisutnost nekroze ili limfocitarnog infiltrata, ovisno o kontekstu.
+\end{itemize}
+
+Na razini malog slikovnog uzorka (npr.\ 50×50 ili 128×128 piksela) te se karakteristike ne moraju uvijek pojaviti u potpunosti ili jasno odvojeno. Jedan uzorak može sadržavati samo fragment strome, rub lezije ili područje s artefaktima rezanja i bojenja. Stoga je binarna klasifikacija uzoraka izazovniji zadatak nego što na prvi pogled može djelovati, posebno kada se modeli treniraju i evaluiraju na velikim skupovima podataka s prirodnom neuravnoteženošću klasa \cite{litjens2017survey}.
+
+U istraživanju korišten je skup podataka u kojem su slike označene u dvije kategorije: bez IDC (\texttt{class0}) i s IDC (\texttt{class1}). Vizualni primjeri uzoraka, opis morfologije tkiva i stanica na maloj razini prikazani su u poglavlju~\ref{ch:skup}.
+
+Razlika između klasa često nije trivijalna ni za ljudskog promatrača bez medicinske osposobljenosti, što dodatno opravdava korištenje naprednih metoda strojnog učenja za automatsku analizu slikovnih uzoraka \cite{janowczyk2016deep,litjens2017survey}.
+
+\section{Strojno učenje i korištena tehnologija}
+
+Nakon što je opisan klinički problem i zašto je njegova automatizirana analiza izazovna, u sljedećim odjeljcima objašnjavaju se metode korištene u istraživanju. Cilj nije dati formalnu teoriju, nego čitatelju bez prethodnog iskustva s područjem objasniti osnovne pojmove i način na koji se u praksi gradi model za detekciju \gls{idc}.
+
+\subsection{Što je strojno učenje}
+
+Strojno učenje područje je umjetne inteligencije u kojem računalo ne dobiva eksplicitna pravila napisana od strane čovjeka, nego ih izvodi iz primjera. Umjesto da se ručno opiše što točno čini sliku malignom ili benignom, modelu se daje velik broj uzoraka s poznatim oznakama, a algoritam tijekom učenja prilagođava svoje unutarnje parametre tako da što bolje predviđa ispravnu oznaku za nove, dosad neviđene uzorke.
+
+U ovom radu riječ je o nadziranom učenju (\textit{supervised learning}). To znači da je za svaki ulazni uzorak unaprijed poznata točna klasa: uzorak je ili bez IDC-a (\texttt{class0}), ili s IDC-om (\texttt{class1}). Model uči funkciju preslikavanja iz slike u jednu od tih dviju kategorija. Nakon učenja, na novom uzorku daje predikciju --- najčešće kao vjerojatnost pripadnosti pozitivnoj klasi.
+
+Osnovni tijek rada u takvom pristupu obuhvaća:
+\begin{enumerate}
+    \item prikupljanje i priprema podataka (slike, oznake, podjela na skupove);
+    \item odabir arhitekture modela i postavki učenja;
+    \item treniranje na skupu za učenje, pri čemu se parametri modela postupno prilagođavaju;
+    \item evaluacija na zasebnom skupu koji model tijekom učenja nije vidio;
+    \item interpretacija rezultata i usporedba različitih konfiguracija.
+\end{enumerate}
+
+Važno je naglasiti da model ne razmišlja na ljudski način i ne donosi kliničku dijagnozu. On statistički procjenjuje vjerojatnost da uzorak pripada jednoj od unaprijed definiranih klasa na temelju uzoraka iz prošlosti.
+
+\subsection{Duboko učenje}
+
+Klasični pristupi strojnog učenja često zahtijevaju ručno definirane značajke --- npr.\ boju, teksturu ili oblik struktura na slici. Duboko učenje (\textit{deep learning}) te značajke ne zadaje eksplicitno, nego ih model sam izvlači iz podataka kroz više slojeva nelinearnih transformacija \cite{litjens2017survey}.
+
+Za zadatke poput analize histopatoloških slika, gdje je potrebno automatski prepoznati složene vizualne obrasce na razini stanica i tkiva, duboko učenje omogućuje gradnju modela u kojem te značajke ne moraju biti ručno zadane. Takvi modeli najčešće se realiziraju kroz neuronske mreže s više slojeva. Kod obrade slika posebno su prikladne arhitekture koje poštuju prostornu strukturu ulaza --- konvolucijske neuronske mreže, opisane u sljedećem odjeljku.
+
+\subsection{Konvolucijske neuronske mreže}
+
+Konvolucijske neuronske mreže (engl.\ \textit{Convolutional Neural Network}, \gls{cnn}) posebna su vrsta dubokih neuronskih mreža namijenjenih obradi slika. Prije nego što se objasni njihova arhitektura i pojedinačne komponente, potrebno je razumjeti što neuronska mreža uopće predstavlja i zašto običan oblik takve mreže nije dovoljan za analizu mikroskopskih uzoraka.
+
+Neuronska mreža u strojnom učenju model je sastavljen od uzastopnih slojeva čvorova (neurona) povezanih parametrima koji se tijekom učenja prilagođavaju podacima. Svaki neuron prima ulazne vrijednosti, množi ih s težinama, zbraja ih i primjenjuje nelinearnu aktivacijsku funkciju. Informacija prolazi kroz mrežu sloj po sloj, a na kraju se dobiva izlaz --- u ovom radu vjerojatnost pripadnosti jednoj od dviju klasa.
+
+Najjednostavniji oblik takve mreže je potpuno povezana mreža (engl.\ \textit{fully connected neural network}): svaki neuron jednog sloja prima informacije od svih neurona prethodnog sloja. Takva arhitektura prikladna je za tablične ili vektorske ulaze, no kod slika brzo postaje neefikasna. Jedan histopatološki uzorak sadrži tisuće piksela, pa bi potpuna povezanost zahtijevala izuzetno velik broj parametara. Istodobno bi se svaki piksel promatrao izolirano, iako je za razumijevanje slike presudno prostorno susjedstvo --- odnos onoga što se nalazi u malom području, a ne redoslijed piksela u dugačkom nizu.
+
+Pojam konvolucije u ovom kontekstu označava postupak lokalne obrade slike. Mali filter fiksne veličine, tzv.\ jezgro ili \textit{kernel}, postavlja se na ulaz i za tu poziciju računa ponderirani zbroj vrijednosti u okolnom području piksela. Zatim se filter pomice na sljedeću poziciju i postupak se ponavlja, čime se za cijelu sliku gradi izlazna mapa značajki. Ključna je činjenica da se isti filter koristi na svim lokacijama: parametri se dijele (engl.\ \textit{parameter sharing}), pa mreža ne mora zasebno učiti isti obrazac na svakom mjestu slike. Na taj način konvolucija istovremeno smanjuje računalni zahtjev i naglašava ponavljanje vizualnih obrazaca --- primjerice rub, promjenu boje ili teksturu --- bez obzira na to gdje se u uzorku pojave.
+
+Konvolucijska neuronska mreža razlikuje se od potpuno povezane mreže upravo u ovoj organizaciji. Umjesto globalne povezanosti svakog ulaza sa svakim neuronom, \gls{cnn} polazi od pretpostavke da su korisne informacije lokalne i da se isti tip značajke može pojaviti na različitim mjestima slike. Prvi slojevi obično reagiraju na jednostavne uzorke, a dublji slojevi spajaju ih u složenije reprezentacije --- od rubova i nijansi boje prema teksturama i dijelovima tkiva. Taj hijerarhijski način izvlačenja značajki prirodno odgovara vizualnoj prirodi histopatoloških uzoraka, u kojima odluka o klasi često ovisi o morfologiji manjih, ali prostorno organiziranih struktura.
+
+\begin{figure}[H]
+    \centering
+    \subfloat[Potpuno povezana neuronska mreža: svaki neuron jednog sloja prima sve neurone prethodnog sloja.]
+    {\label{fig:fc_mreza}\includegraphics[width=0.58\textwidth]{fully_connected_neural_network.png}}
+    \\[0.8em]
+    \subfloat[Tipična arhitektura \gls{cnn}: konvolucijski i pooling slojevi izvlače hijerarhijske značajke, a klasifikacijski dio na kraju daje izlaz.]
+    {\label{fig:cnn_arhitektura}\includegraphics[width=0.95\textwidth]{Typical_cnn.png}}
+    \caption[Usporedba neuronskih arhitektura]{Usporedba potpuno povezane neuronske mreže i konvolucijske neuronske mreže.}
+    \label{fig:usporedba_mreza}
+\end{figure}
+
+Slika~\ref{fig:fc_mreza} vizualno prikazuje potpunu povezanost slojeva: svaki ulaz utječe na sve neurone sljedećeg sloja, što kod slikovnih podataka dovodi do velikog broja parametara i gubitka prostorne strukture. Nasuprot tome, slika~\ref{fig:cnn_arhitektura} pokazuje tipičan slijed u \gls{cnn}: ulazna slika prolazi kroz niz konvolucijskih i pooling slojeva koji postupno grade hijerarhijske značajke, a tek na kraju kroz potpuno povezane slojeve do konačne odluke o klasi.
+
+Za analizu slika, uključujući histopatološke uzorke iz ovog rada, \gls{cnn} je stoga postao standardni pristup. Upravo zbog lokalne obrade, dijeljenja parametara i hijerarhijskog izvlačenja značajki takve mreže omogućuju učinkovito modeliranje vizualnih obrazaca koji su relevantni za prepoznavanje \gls{idc} \cite{janowczyk2016deep,litjens2017survey}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{1D_Convolutional_Neural_Network_feed_forward_example.png}
+    \caption[Primjer konvolucijskog sloja]{Primjer rada konvolucijskog sloja: filter se pomiče preko ulaza i za svaku poziciju generira jedan element izlazne mape značajki.}
+    \label{fig:konvolucija}
+\end{figure}
+
+U konvolucijskom sloju opisani postupak realizira se tako da mali filter klizi preko ulaza i za svaku poziciju računa ponderirani zbroj lokalnog područja. Time se iz sirove slike grade mape značajki --- npr.\ rubovi, teksture ili oblici stanica. Primjer prolaza kroz tri uzastopna konvolucijska sloja dan je na slici~\ref{fig:konvolucija}. Iako je prikaz jednodimenzionalan, isti princip vrijedi i za dvodimenzionalne histopatološke uzorke.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{stride_pair.png}
+    \caption[Utjecaj koraka u konvoluciji]{Utjecaj koraka (\textit{stride}) na izlaz konvolucijskog sloja: filter se pomice u većim skokovima, pa izlazna mapa ima manju prostornu rezoluciju.}
+    \label{fig:stride}
+\end{figure}
+
+Korak (\textit{stride}) određuje za koliko se pomiče filter između susjednih izračuna. Veći korak smanjuje prostornu rezoluciju izlaza i ubrzava obradu, što je ilustrirano na slici~\ref{fig:stride}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.62\textwidth]{Max_pooling.png}
+    \caption[Max pooling]{Max pooling s filterom 2×2 i korakom 2: iz svakog područja 2×2 zadržava se najveća vrijednost.}
+    \label{fig:max_pooling}
+\end{figure}
+
+Pooling sloj dodatno sažima prostorne dimenzije zadržavajući najistaknutije vrijednosti u lokalnim područjima. Najčešći je max pooling, koji povećava otpornost na male pomake i smanjuje računalni zahtjev dubljih slojeva. Na slici~\ref{fig:max_pooling} prikazan je postupak s filterom 2×2 i korakom 2.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{Convolutional_neural_network_maxpooling.png}
+    \caption[Konvolucija i pooling u CNN-u]{Konvolucijski sloj izvlači lokalne značajke, a pooling sloj smanjuje prostornu rezoluciju prije sljedeće runde obrade.}
+    \label{fig:cnn_pooling}
+\end{figure}
+
+Slika~\ref{fig:cnn_pooling} pokazuje kako se konvolucija i pooling izmjenjuju u tipičnoj mreži.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{transfer_learning.png}
+    \caption[Transfer learning]{Transfer learning: pretrenirana mreža (npr.\ na ImageNet-u) prilagođava se novom zadatku uz manji skup ciljanih podataka.}
+    \label{fig:transfer_learning}
+\end{figure}
+\nopagebreak[4]
+
+Slika~\ref{fig:transfer_learning} shematski prikazuje tipičan tijek transfer learninga u dva koraka. Na lijevoj strani model se na izvornom zadatku uči na velikom skupu podataka s odgovarajućim oznakama --- u primjeru na slici to je skup ImageNet. Takvim učenjem mreža izgradi opće vizualne reprezentacije (npr.\ rubove, teksture i oblike) koje nisu vezane uz jednu usku domenu. Stečeno znanje (\textit{transfer learned knowledge}) prenosi se na desnu stranu: ista je jezgra mreže zadržana, ali bez izlaznog klasifikacijskog sloja, a na nju se dodaju novi slojevi (\textit{additional layers}) i uče na manjem ciljnom skupu podataka s novim oznakama (\textit{target labels}). U praksi se time umjesto učenja cijele mreže od nule koristi već obučena arhitektura, što posebno pomaže kad je ciljni skup --- kao u ovom radu --- manji i specifičniji od izvornog.
+
+U medicinskoj analizi slika taj je pristup posebno koristan jer histopatološki uzorci često čine ograničenu količinu označenih podataka, dok su pretrenirani modeli na općim skupovima slika već dostupni. Transfer learning stoga u ovom radu predstavlja središnju tehnološku ideju \cite{raghu2019transfusion,janowczyk2016deep}.
+
+\subsection{Kako se model uči i testira}
+
+Učenje \gls{cnn} modela zahtijeva znatnu računalnu podršku, osobito grafički procesor (GPU). Jedan ciklus učenja uključuje višestruko prolazak kroz trening skup: model za svaki uzorak predvidi klasu, izračuna se pogreška u odnosu na stvarnu oznaku, a zatim se parametri mreže malim koracima prilagode kako bi se ta pogreška smanjila. Taj se postupak ponavlja kroz više epoha (\textit{epochs}).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{K-fold_cross_validation_EN.png}
+    \caption[Petostruka unakrsna validacija]{Sheme petostruke unakrsne validacije ($k=5$): u svakoj iteraciji jedan dio podataka služi za validaciju, a preostali za učenje. U ovom radu podjela je na razini pacijenta --- svi uzorci istog pacijenta ostaju u istom foldu.}
+    \label{fig:kfold_cv}
+\end{figure}
+
+Kako bi se procijenila stvarna sposobnost generalizacije, podaci se ne smiju nasumično miješati bez kontrole. U ovom radu korišten je protokol unakrsne validacije na razini pacijenta, prikazan na slici~\ref{fig:kfold_cv}: uzorci istog pacijenta uvijek ostaju zajedno u treningu ili validaciji, kako model ne bi slučajno učio prepoznati pacijenta umjesto morfoloških obrazaca bolesti. Detaljan opis tog postupka dan je u poglavlju~\ref{ch:metode}.
+
+U praksi su ispitana dva načina korištenja pretrenirane \gls{cnn} arhitekture:
+\begin{enumerate}
+    \item Linearno probiranje (\textit{linear probing}) --- veći dio mreže ostaje zamrznut i služi kao ekstraktor značajki, a na vrhu se trenira lagani klasifikator. Taj pristup omogućuje brzu usporedbu više arhitektura na istom problemu.
+    \item Fino podešavanje (\textit{fine-tuning}) --- jedan ili više dijelova mreže dodatno se prilagođavaju histopatološkim uzorcima. Zahtijeva više vremena i pažljiviji odabir hiperparametara, ali omogućuje dublju prilagodbu reprezentacija zadatku.
+\end{enumerate}
+
+Istraživanje je organizirano postupno: najprije linearna usporedba arhitektura i postavki podataka, zatim duboki fine-tuning na arhitekturi koja se pokaže najperspektivnijom u tom tragu. Takav pristup omogućuje razumjeti što točno donosi napredak u učinku --- bolji \textit{backbone}, drugačiji sastav trening skupa ili dublja prilagodba mreže. Konkretni rezultati i odabir arhitekture prikazani su u poglavlju~\ref{ch:rezultati}.
+
+\subsection{Kako se mjeri uspjeh modela}
+
+Za binarnu klasifikaciju često se spominje točnost (\textit{accuracy}), odnosno udio svih ispravnih predikcija. Međutim, kada je jedna klasa znatno rjeđa --- kao IDC u ovom skupu podataka --- model može postići visoku točnost uglavnom predviđajući negativne uzorke, i pritom loše otkrivati prave slučajeve bolesti.
+
+Zato se u ovom radu poseban naglasak stavlja na metrike koje bolje opisuju kvalitetu detekcije rijetke pozitivne klase. Polazna točka za njihovu interpretaciju jest matrica konfuzije.
+
+\subsubsection{Matrica konfuzije}
+
+Matrica konfuzije (\textit{confusion matrix}) tablica je koja uspoređuje stvarne oznake uzoraka s predikcijama modela. U binarnom zadatku detekcije IDC-a ima četiri ćelije:
+
+\begin{description}
+    \item[TP] --- Model je ispravno označio uzorak s IDC-om kao pozitivan (istinito pozitivan).
+    \item[TN] --- Model je ispravno označio uzorak bez IDC-a kao negativan (istinito negativan).
+    \item[FP] --- Model je pogrešno označio zdrav uzorak kao IDC-pozitivan (lažno pozitivan, lažna uzbuna).
+    \item[FN] --- Model je pogrešno propustio pravi IDC slučaj (lažno negativan, propuštena detekcija).
+\end{description}
+
+Redovi matrice odgovaraju stvarnoj klasi, a stupci predikciji modela. Iz tih četiri broja izvode se sve operativne metrike koje se u radu koriste za interpretaciju ponašanja modela.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{confusion_matrix.png}
+    \caption[Matrica konfuzije]{Primjer matrice konfuzije za binarnu klasifikaciju IDC-a. Brojevi u ćelijama ilustrativni su; stvarne vrijednosti po foldovima prikazane su u poglavlju~\ref{ch:rezultati}.}
+    \label{fig:confusion_matrix}
+\end{figure}
+
+Na slici~\ref{fig:confusion_matrix} vidljivo je kako se iz matrice izvode ključne metrike. Njihovi matematički oblici jesu:
+\begin{align}
+    \text{Točnost} &= \frac{TP + TN}{TP + TN + FP + FN}, \label{eq:tocnost} \\
+    \text{Preciznost} &= \frac{TP}{TP + FP}, \label{eq:precision} \\
+    \text{Odziv} &= \frac{TP}{TP + FN}, \label{eq:recall} \\
+    \text{Specifičnost} &= \frac{TN}{TN + FP}. \label{eq:specificity}
+\end{align}
+
+Jednadžba~\eqref{eq:tocnost} mjeri udio svih ispravnih predikcija. Jednadžba~\eqref{eq:precision} daje udio stvarno pozitivnih među svim predikcijama IDC-a, a jednadžba~\eqref{eq:recall} udio pronađenih IDC uzoraka među svim stvarno pozitivnim. Specifičnost~\eqref{eq:specificity} opisuje koliko dobro model prepoznaje negativne uzorke.
+
+Preciznost i odziv često su u suprotnosti: model koji agresivnije označava uzorke kao IDC-pozitivne postiže viši odziv (manje propuštenih slučajeva), ali nižu preciznost (više lažnih uzbuna). F1-mjera spaja obje veličine u jedan broj kao njihovu harmonijsku sredinu:
+\begin{equation}
+    F_1 = \frac{2 \cdot \text{Preciznost} \cdot \text{Odziv}}{\text{Preciznost} + \text{Odziv}} = \frac{2TP}{2TP + FP + FN}.
+    \label{eq:f1}
+\end{equation}
+
+\subsubsection{Metrike na cijeloj krivulji praga}
+\label{sec:metrike_krivulja}
+
+Model ne mora odlučivati samo na fiksnom pragu 0,5. Mijenjanjem praga odluke moguće je pomaknuti ravnotežu između preciznosti i odziva. U tom se slučaju učinak procjenjuje na cijeloj krivulji, a ne u jednoj točki, pomoću površine ispod krivulje (AUC, eng. \textit{area under the curve}). U radu se koriste sljedeće metrike:
+
+\begin{itemize}
+    \item \gls{prauc} --- površina ispod krivulje preciznost--odziv (\textit{precision--recall curve}); za svaki prag izračunava se par (preciznost, odziv), a \gls{prauc} sažima kvalitetu rangiranja pozitivnih uzoraka na cijelom rasponu pragova; koristi se kao primarna metrika za odabir modela jer je manje osjetljiva na neuravnoteženost klasa od same točnosti;
+    \item \gls{rocauc} --- površina ispod ROC krivulje (\textit{receiver operating characteristic}); prikazuje odnos odziva (stope istinito pozitivnih) i stope lažno pozitivnih predikcija pri različitim pragovima; opisuje sposobnost razdvajanja pozitivnih i negativnih uzoraka bez obzira na fiksni prag odluke i prati se kao sekundarna metrika radi usporedbe s literaturom.
+\end{itemize}
+
+Preciznost, odziv i F1-mjera u poglavlju~\ref{ch:rezultati} računaju se na pragu 0,5 radi operativne interpretacije, ali nisu korištene za odabir najboljeg modela.
+
+\begin{figure}[H]
+    \centering
+    \subfloat[Definicija preciznosti i odziva na temelju matrice konfuzije.]
+    {\label{fig:precision_recall_def}\includegraphics[width=0.88\textwidth]{precision_recall.png}}
+    \\[0.8em]
+    \subfloat[ROC krivulja (\textit{receiver operating characteristic}): odziv (\textit{true positive rate}) u odnosu na stopu lažno pozitivnih predikcija (\textit{false positive rate}); površina ispod krivulje odgovara \gls{rocauc}.]
+    {\label{fig:roc_krivulja}\includegraphics[width=0.58\textwidth]{roc_curve.png}}
+    \caption[Metrike binarne klasifikacije]{Ilustracija metrika korištenih u evaluaciji modela.}
+    \label{fig:metrike_klasifikacije}
+\end{figure}
+
+Slika~\ref{fig:precision_recall_def} povezuje preciznost i odziv s elementima matrice konfuzije: preciznost mjeri udio istinito pozitivnih među svim predikcijama pozitivne klase, a odziv udio pronađenih pozitivnih među svim stvarno pozitivnim uzorcima. Krivulja preciznost--odziv nastaje promjenom praga odluke; \gls{prauc} je površina ispod te krivulje i posebno je korisna kad je pozitivna klasa rijetka, kao IDC u ovom skupu. Slika~\ref{fig:roc_krivulja} prikazuje ROC krivulju, koja opisuje kompromis između odziva i lažno pozitivnih predikcija na različitim pragovima. Konkretne krivulje dobivene na validacijskim skupovima u ovom istraživanju prikazane su u poglavlju~\ref{ch:rezultati}.
+
+U klinički relevantnom kontekstu visok odziv (\textit{recall}) znači da model rijetko propušta prave slučajeve IDC-a, dok visoka preciznost znači da manji je broj lažno pozitivnih predikcija. U praksi postoji kompromis između ta dva zahtjeva, što je važno imati na umu pri čitanju rezultata u poglavlju~\ref{ch:rezultati}.
+
+\subsection{Uloga strojnog učenja}
+
+Metode strojnog učenja u ovom radu ne zamjenjuju patologa, nego služe kao alat za automatsku analizu velikog broja mikroskopskih uzoraka. Cilj je procijeniti koliko dobro suvremene \gls{cnn} arhitekture, uz pažljivo definiran eksperimentalni protokol, mogu prepoznati prisutnost \gls{idc} na razini pojedinačnog uzorka.
+
+U posljednjih nekoliko desetljeća takvi su se pristupi pokazali obećavajućima u analizi medicinskih slika \cite{litjens2017survey,liu2019deep,janowczyk2016deep,srinidhi2021deep,araujo2017classification,han2017breast}. Ovaj rad nastavlja tu liniju na konkretnom, javno dostupnom skupu podataka i uz naglasak na reproducibilnost, transparentnu evaluaciju i postupno građenje modela od jednostavnijih prema složenijim metodama.
+
+\section{Ciljevi rada}
+
+Glavni je cilj rada pronaći konfiguraciju \gls{cnn} modela koja na patient-level 5-fold unakrsnoj validaciji daje najbolje ukupne rezultate u binarnoj klasifikaciji histopatoloških uzoraka (IDC pozitivan / IDC negativan), uz naglasak na \gls{prauc} i \gls{rocauc}. Cilj se ostvaruje kroz niz eksperimenata: usporedbu više arhitektura u linearnom režimu, analizu utjecaja prirodnog naspram uravnoteženog trening skupa te sustavno podešavanje dubokog fine-tuninga odabranog modela.
+
+\subsection{Doprinos rada}
+
+Rad doprinosi:
+\begin{itemize}
+    \item reproducibilnom protokolu validacije na razini pacijenta;
+    \item sustavnoj usporedbi šest pretreniranih \gls{cnn} arhitektura u linearnom režimu;
+    \item eksplicitnoj analizi utjecaja režima trening podataka na učinak pri prirodnoj validaciji;
+    \item prijelaz od linearne usporedbe prema dubokom fine-tuningu arhitekture odabrane u linearnom tragu;
+    \item dokumentiranom eksperimentalnom okviru pogodnom za nastavak istraživanja.
+\end{itemize}
+
+\section{Struktura rada}
+
+U poglavlju~\ref{ch:skup} opisan je korišteni skup podataka, njegovo podrijetlo s platforme Kaggle te izazovi koje takav skup stavlja pred istraživanje. Poglavlju~\ref{ch:metode} razrađena je metodologija izgradnje modela, od odabira arhitekture do dubokog fine-tuninga. Poglavlje~\ref{ch:rezultati} prikazuje ključne eksperimente i usporedne tablice. Rasprava u poglavlju~\ref{ch:rasprava} tumači nalaze u kontekstu literature i ograničenja rada, a zaključak sažima postignute rezultate i moguće smjerove daljnjeg rada.

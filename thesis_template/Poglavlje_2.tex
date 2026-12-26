@@ -1,0 +1,273 @@
+\chapter{Skup podataka}
+\label{ch:skup}
+
+\section{Podrijetlo i izbor skupa}
+
+U ovom je radu korišten javno dostupan skup histopatoloških slika dojke objavljen na platformi Kaggle pod nazivom \textit{Breast Histopathology Images} \cite{mooney2018kaggle}. Skup je objavio autor Paul Timothy Mooney i jedan je od najčešće korištenih resursa za razvoj i usporedbu metoda detekcije \gls{idc} na razini slikovnog uzorka \cite{liu2019deep,litjens2017survey}. Dostupan je na adresi:
+\begin{center}
+\url{https://www.kaggle.com/datasets/paultimothymooney/breast-histopathology-images}
+\end{center}
+
+Odabir ovog skupa opravdan je višestruko. Prvo, radi se o realističnom medicinskom problemu s velikim brojem uzoraka, što omogućuje statistički smislenu evaluaciju modela \cite{spanhol2016breast,eslami2021deep}. Drugo, skup je javno dostupan, što podržava reproducibilnost istraživanja i usporedbu s radovima iz literature. Treće, struktura oznaka (prisutnost odnosno odsutnost IDC-a u uzorku) izravno odgovara binarnom zadatku klasifikacije koji je u središtu ovog rada.
+
+Važno je naglasiti da korišteni skup ne zamjenjuje kliničku dijagnozu niti sadrži sve informacije koje patolog koristi u svakodnevnom radu (npr.\ cjeloviti preparat, imunohistokemiju, klinički kontekst pacijenta). Riječ je o istraživačkom resursu za razvoj i testiranje algoritama na razini slikovnog uzorka.
+
+\section{Opis izvornog Kaggle skupa}
+
+\subsection{Opća svojstva}
+
+Prema službenom opisu na platformi Kaggle, izvorni skup sastoji se od 162 cjelovitih histopatoloških preparata (\textit{whole slide images}, WSI) uzorka karcinoma dojke skeniranih pri povećanju 40×. Iz tih digitaliziranih preparata dojke bojenih hematoksilinom i eozinom (H\&E) izrezano je 277\,524 slikovnih uzoraka (\textit{patchova}) veličine 50×50 piksela: 198\,738 negativnih (bez IDC-a) i 78\,786 pozitivnih (s IDC-om). Skup dodatno obuhvaća:
+\begin{itemize}
+    \item 279 pacijenata (identifikator pacijenta vezan je uz strukturu direktorija u izvornoj organizaciji podataka);
+    \item dvije klase: \texttt{class0} (bez IDC) i \texttt{class1} (s IDC);
+    \item uzorke u RGB formatu.
+\end{itemize}
+
+Prevalencija pozitivne klase u cijelom skupu iznosi 28{,}39\,\% (78\,786 od 277\,524 uzoraka), što znači da je većina uzoraka negativna. Takav raspored odražava prirodnu neuravnoteženost: u stvarnom tkivu značajan je dio površine preparata ne sadrži invazivni karcinom, iako patolog mora pouzdano identificirati manje, ali klinički ključne regije s malignim promjenama.
+
+\subsection{Način nastanka oznaka}
+
+Oznake klasa u skupu definirane su na razini uzorka: svaki je isječak klasificiran kao pripadnik klase \texttt{0} (bez IDC) ili \texttt{1} (s IDC). U praksi takve oznake često proizlaze iz postupka izrezivanja uzoraka iz većih područja preparata uz pretpostavku homogenosti sadržaja unutar malog prozora. Ta pretpostavka nije uvijek savršeno zadovoljena --- na rubovima lezije mogu se pojaviti uzorci graničnog sadržaja, što može uvesti buku u oznakama (\textit{label noise}) i otežati učenje modela \cite{bandi2018from}.
+
+\subsection{Konvencija imenovanja datoteka}
+
+Ime svake PNG datoteke sadrži identifikator pacijenta, koordinate izrezivanja u odnosu na cjeloviti preparat te oznaku klase. Opći oblik imena je:
+\begin{center}
+\texttt{<patient\_id>\_x<x>\_y<y>\_class<c>.png}
+\end{center}
+\noindent
+Primjer: \texttt{10253\_idx5\_x1351\_y1101\_class0.png}. U tom zapisu \texttt{10253\_idx5} označava identifikator pacijenta (\texttt{patient\_id}), \texttt{x1351} i \texttt{y1101} koordinate gornjeg lijevog kuta uzorka na skeniranom preparatu, a \texttt{class0} oznaku klase: \texttt{0} za uzorke bez IDC-a, \texttt{1} za uzorke s IDC-om.
+
+\subsection{Morfologija uzoraka i struktura tkiva na mikroskopskoj razini}
+
+Svaki ulazni uzorak u skupu predstavlja mali isječak H\&E bojenog preparata dojke. Na takvoj razini relevantne su tri vrste informacija: raspored stanica, arhitektura tkiva i odnos epitelnih struktura prema okolnom stromu. Patolog pri procjeni IDC-a ne gleda pojedinačni piksel, nego uzorak kao cjelinu --- oblik i veličinu jezgara, pravilnost duktalnih struktura, gustoću stromatskog tkiva i prisutnost infiltrativnih skupina stanica.
+
+U negativnim uzorcima (\texttt{class0}) često prevladava urednija arhitektura: vidljive su duktalne ili stromatske strukture bez jasnih znakova invazivnog rasta. Stromatske regije obično su fibroznije i manje ćelijski guste, dok epitelne komponente, ako su prisutne, često zadržavaju pravilniji oblik i ujednačeniju veličinu jezgara. U nekim uzorcima dominira praznina ili adipozno tkivo, što također može biti tipično za benigna područja preparata.
+
+U pozitivnim uzorcima (\texttt{class1}) tipičnije su nepravilne skupine epitelnih stanica koje prodiru u stromu. Maligne stanice često pokazuju veća i pleomorfna jezgra, nepravilniji raspored i gubitak uredne duktalne organizacije. Invazivni obrazac prepoznaje se po tome što epitelne skupine nisu ograničene unutar jasno definiranih struktura, već se šire kroz okolno tkivo. Međutim, i unutar pozitivne klase postoji značajna vizualna varijabilnost: jedan uzorak može sadržavati gustu leziju, drugi samo rub invazivnog područja ili mješavinu tumorskih stanica i strome.
+
+\begin{figure}[H]
+    \centering
+    \small Klasa 0 --- bez IDC (\texttt{class0})
+
+    \vspace{0.4em}
+    \noindent
+    \includegraphics[width=0.19\linewidth]{class_zero/8957_idx5_x1151_y751_class0.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_zero/9123_idx5_x151_y2251_class0.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_zero/8865_idx5_x401_y1451_class0.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_zero/8957_idx5_x1301_y651_class0.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_zero/8865_idx5_x801_y1351_class0.png}\hfill\null
+
+    \vspace{0.8em}
+    \small Klasa 1 --- s IDC (\texttt{class1})
+
+    \vspace{0.4em}
+    \noindent
+    \includegraphics[width=0.19\linewidth]{class_one/10299_idx5_x551_y1701_class1.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_one/13401_idx5_x1401_y1701_class1.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_one/8867_idx5_x901_y1351_class1.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_one/8975_idx5_x1251_y1551_class1.png}\hfill
+    \includegraphics[width=0.19\linewidth]{class_one/9322_idx5_x2601_y1201_class1.png}\hfill\null
+    \caption[Primjeri uzoraka bez i s IDC]{Primjeri histopatoloških uzoraka iz skupa \texttt{IDC\_regular\_ps50\_idx5}. Gornji red: pet negativnih uzoraka; donji red: pet pozitivnih uzoraka s IDC-om.}
+    \label{fig:uzorci_primjer}
+\end{figure}
+
+Na slici~\ref{fig:uzorci_primjer} prikazano je po pet reprezentativnih uzoraka za svaku klasu. Usporedba redova pokazuje da razlika između klasa nije uvijek očita na prvi pogled, posebno kada uzorak sadrži samo djelomične morfološke znakove ili kada je prisutan artefakt rezanja i bojenja. Upravo zato je binarna klasifikacija na razini malog uzorka izazovna i za ljudskog promatrača bez medicinske osposobljenosti i za računalni model.
+
+Važno je naglasiti da model u ovom radu ne dobiva eksplicitnu segmentaciju stanica niti ručno definirane morfološke značajke. Učenje se temelji na cijelom uzorku kao ulazu, a \gls{cnn} samostalno uči reprezentacije koje su korisne za razlikovanje klasa. Ipak, klinički i biološki smisao zadatka ostaje vezan uz prepoznavanje upravo takvih strukturnih razlika koje patolog procjenjuje na mikroskopskoj razini.
+
+\subsection{Organizacija izvornih podataka}
+
+U izvornoj Kaggle distribuciji podaci su organizirani prema identifikatoru pacijenta i klasi. Za potrebe ovog istraživanja korištena je lokalno pripremljena i ujednačena verzija skupa, označena kao \texttt{IDC\_regular\_ps50\_idx5}, koja zadržava isti broj uzoraka i istu semantiku oznaka, ali s jasnom hijerarhijom direktorija pogodnom za automatizirani pipeline učenja.
+
+\section{Lokalna verzija skupa: IDC\_regular\_ps50\_idx5}
+
+\subsection{Struktura direktorija}
+
+U eksperimentima korišten je skup smješten u korijenskom direktoriju koji se putem varijable okoline \texttt{IDC\_DATASET\_PATH} prosljeđuje skriptama za učenje. Struktura je sljedeća:
+
+\begin{verbatim}
+IDC_regular_ps50_idx5/
+  <patient_id>/
+    .../class0.png   --> oznaka 0 (bez IDC)
+    .../class1.png   --> oznaka 1 (s IDC)
+\end{verbatim}
+
+Svaki \texttt{patient\_id} predstavlja jedinstvenog pacijenta, odnosno jednu grupu međusobno povezanih uzoraka koji dijele isti biološki i tehnički kontekst (isti preparat, slično bojenje, isti izvor skeniranja). Ova organizacija ključna je za kasniju validaciju na razini pacijenta, čime se sprječava da se uzorci istog pacijenta istovremeno nađu u trening i validacijskom skupu.
+
+\subsection{Sažetak statističkih svojstava}
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.25}
+    \centering
+    \begin{tabular}{l l}
+        \toprule
+        Svojstvo & Vrijednost \\
+        \midrule
+        Naziv (lokalna verzija) & \texttt{IDC\_regular\_ps50\_idx5} \\
+        Izvor & Kaggle: Breast Histopathology Images \cite{mooney2018kaggle} \\
+        Tip podataka & Histopatološki uzorci dojke (H\&E) \\
+        Broj WSI & 162 (skeniranje 40×) \\
+        Broj slika & 277\,524 \\
+        Negativni uzorci (IDC$-$) & 198\,738 \\
+        Pozitivni uzorci (IDC$+$) & 78\,786 \\
+        Broj pacijenata & 279 \\
+        Klase & \texttt{class0} (bez IDC), \texttt{class1} (s IDC) \\
+        Prevalencija IDC & 28{,}39\,\% \\
+        Izvorna veličina uzorka & 50×50 px \\
+        Veličina u eksperimentima & 128 / 224 / 256 px (resize) \\
+        \bottomrule
+    \end{tabular}
+    \caption{Osnovna svojstva korištenog skupa podataka.}
+    \label{tab:skup_svojstva}
+\end{table}
+
+U tablici~\ref{tab:skup_svojstva} prikazan je sažetak svojstava korištenog skupa podataka.
+
+\subsection{Priprema slike za model}
+
+Iako su izvorni uzorci dimenzija 50×50 piksela, u pipelineu strojnog učenja primjenjuje se skaliranje (\textit{resize}) na veće rezolucije (128×128, 224×224 ili 256×256 piksela), ovisno o fazi eksperimenta. Takav postupak uobičajen je u transfer learningu s pretreniranim \gls{cnn} modelima, koji su trenirani na ulazima većih dimenzija. Interpolacija pri povećanju slike može djelomično izgubiti finu mikrostrukturu, ali u praksi često donosi bolju diskriminaciju zahvaljujući kompatibilnosti s arhitekturom i većom ulaznom rezolucijom \cite{janowczyk2016deep,litjens2017survey}.
+
+Normalizacija intenziteta provodi se pomoću standardnih ImageNet srednjih vrijednosti i standardnih devijacija kanala R, G i B, što je uobičajena praksa pri korištenju pretreniranih \texttt{torchvision} modela.
+
+\section{Izazovi skupa podataka}
+
+Javni skupovi podataka omogućuju brz razvoj modela, ali istovremeno nameću metodološke izazove koje je u ovom radu potrebno eksplicitno uzeti u obzir pri interpretaciji rezultata.
+
+\subsection{Neuravnoteženost klasa}
+
+S omjerom 28{,}39\,\% pozitivnih i 71{,}61\,\% negativnih uzoraka skup je umjereno neuravnotežen. Model koji minimizira standardni gubitak bez dodatnih mjera može postići visoku točnost (\textit{accuracy}) klasificirajući većinu uzoraka kao negativne, pri čemu bi učinak na detekciji IDC-a bio nezadovoljavajući \cite{litjens2017survey}.
+
+Zbog toga se u evaluaciji naglašavaju \gls{rocauc} i \gls{prauc}, kao i dodatne operativne metrike (preciznost, odziv, F1-mjera) na fiksnom pragu odluke. U treningu \gls{cnn} modela korišten je ponder pozitivne klase u BCE gubitku (\texttt{pos\_weight}), izveden iz omjera klasa u trening foldu.
+
+\subsection{Ovisnost uzoraka unutar pacijenta}
+
+Uzorci pripadajući istom pacijentu nisu statistički nezavisni: dijele isti preparat, boju, gustoću tkiva i način priprema uzorka. Ako se pri podjeli podataka uzorci nasumično miješaju bez grupiranja po pacijentu, dolazi do curenja informacija (\textit{data leakage}) --- model može neizravno prepoznati pacijenta, a ne morfologiju IDC-a, što rezultira nerealno optimističnim metrikama \cite{bandi2018from}.
+
+Za podjelu korišten je postupak \texttt{StratifiedGroupKFold} iz biblioteke \texttt{scikit-learn}. Riječ je o unakrsnoj validaciji koja istovremeno poštuje dvije pravila. Prvo, \emph{grupiranje}: svi uzorci istog pacijenta (\texttt{patient\_id}) moraju ostati u istom foldu --- ili svi u treningu, ili svi u validaciji unutar jedne iteracije. Drugo, \emph{stratifikacija}: omjer pozitivnih i negativnih uzoraka u svakom foldu ostaje blizak globalnom omjeru (28{,}39\,\% IDC). Time se sprječava curenje informacija između treninga i validacije, a zadržava reprezentativna prevalencija u evaluaciji. U ovom radu korišteno je $k=5$ foldova.
+
+\subsection{Ograničenost konteksta uzorka}
+
+Slikovni uzorak veličine 50×50 piksela (ili čak 256×256 nakon skaliranja) pokriva samo mali dio preparata. Model nema izravan uvid u širu arhitekturu tkiva, susjedne lezije niti distribuciju karcinoma na WSI razini. Posljedično, učinak klasifikacije uzoraka ne može se izravno izjednačiti s učinkom sustava za detekciju na cijelom preparatu \cite{cruz2014accurate,litjens2017survey,veta2019predicting,bejnordi2017diagnostic}.
+
+\subsection{Varijabilnost bojenja i tehničkih uvjeta}
+
+Histopatološke slike podložne su varijacijama bojenja (\textit{stain variation}), oštrine, osvjetljenja i artefaktima rezanja. Modeli trenirani na jednom distribucijskom okruženju mogu biti osjetljivi na promjenu skenera, laboratorija ili protokola bojenja. U ovom radu nije provedena napredna normalizacija boje (\textit{stain normalization}). U linearnom tragu augmentacija nije korištena; u CNN tragu fine-tuninga primijenjena je minimalna geometrijska augmentacija na trening skupu (horizontalno okretanje, rotacija do 5°), dok validacijski skup ostaje bez takvih transformacija.
+
+\subsection{Buka u oznakama i granični slučajevi}
+
+Kao i kod mnogih skupova izrezanih iz WSI područja, mogući su granični uzorci na rubu lezije, gdje je klasa nejednoznačna. Takvi uzorci povećavaju šum u oznakama i mogu pogoršati učinak, osobito na metrikama osjetljivim na preciznost. Ova činjenica dodatno opravdava korištenje robusnih metrika i patient-level validacije umjesto jednostavne slučajne podjele.
+
+\section{Podjela podataka za eksperimente}
+
+Kako bi se modeli mogli pouzdano uspoređivati i kako bi se izbjeglo curenje informacija između treninga i evaluacije, cijeli skup \texttt{IDC\_regular\_ps50\_idx5} razvijen je u strukturu pogodnu za petostruku unakrsnu validaciju na razini pacijenta. Taj je postupak proveden jednom, prije svih eksperimenata, a rezultat je fiksna tablica podjela koja se u svim kasnijim pokretanjima samo učitava --- time je osigurana potpuna reproducibilnost.
+
+\subsection{Zahtjevi evaluacijske podjele}
+
+Evaluacijska podjela morala je zadovoljiti tri istovremena zahtjeva:
+
+\begin{enumerate}
+    \item razdvajanje po pacijentu --- svi uzorci jednog pacijenta moraju biti ili u treningu ili u validaciji unutar jedne iteracije, nikad u oba skupa odjednom;
+    \item stratifikacija po klasi --- omjer pozitivnih i negativnih uzoraka u svakom validacijskom foldu mora ostati blizak globalnoj prevalenciji IDC-a (28{,}39\,\%);
+    \item ponovljivost --- ista podjela mora se moći reproducirati na drugom računalu i u kasnijim eksperimentima.
+\end{enumerate}
+
+Slučajna podjela na razini uzorka ne zadovoljava prvi zahtjev: uzorci istog pacijenta lako završe i u treningu i u validaciji, što dovodi do nerealno visokih metrika. Običan \texttt{StratifiedKFold} po uzorcima zadovoljava drugi, ali ne i prvi zahtjev. \texttt{GroupKFold} po pacijentu sprječava curenje, ali ne jamči uravnotežen omjer klasa po foldovima. Zato je odabran \texttt{StratifiedGroupKFold} iz biblioteke \texttt{scikit-learn}, koji kombinira grupiranje po \texttt{patient\_id} i stratifikaciju prema oznaci \texttt{target}.
+
+U ovom radu primijenjena je petostruka unakrsna validacija: cijeli skup podijeljen je na pet dijelova (foldova), a model se trenira i evaluira pet puta. U svakoj iteraciji jedan fold služi isključivo za validaciju, a preostala četiri folda čine trening skup --- model u toj iteraciji nikad ne vidi uzorke iz validacijskog folda. Nakon pet iteracija svaki uzorak (i svaki pacijent) točno jednom je bio u validaciji. Konačni rezultat za eksperiment jest prosjek metrika (npr.\ \gls{prauc}) i standardna devijacija preko svih pet validacijskih foldova. Razlog zašto nema zasebnog, fiksnog test skupa objašnjen je u odjeljku~\ref{sec:bez_test_skupa}.
+
+\subsection{Zašto nema zasebnog test skupa}
+\label{sec:bez_test_skupa}
+
+U klasičnom postavku strojnog učenja podaci se dijele na tri dijela: trening (učenje parametara), validacija (odabir hiperparametara i modela) i test (konačna, jednokratna procjena na podacima koje model nikad nije vidio). U ovom radu postoje trening i validacija unutar svake iteracije unakrsne validacije, ali ne postoji treći, trajno rezervirani testni skup.
+
+Takav je izbor obrazložen nekoliko razloga:
+
+\begin{enumerate}
+    \item \textbf{Ograničen broj pacijenata.} Iako skup sadrži 277\,524 uzorka, oni potječu od samo 279 pacijenata. Evaluacija mora biti na razini pacijenta --- svi uzorci jednog pacijenta ostaju u istom foldu. Ako bi se dodatno rezervirao fiksni test skup (npr.\ 20\,\% pacijenata), ostalo bi manje podataka za učenje i za rotirajuću validaciju u preostalih 80\,\%, što smanjuje pouzdanost procjene i stabilnost usporedbe modela.
+    \item \textbf{Maksimalno iskorištavanje podataka.} Petostruka unakrsna validacija omogućuje da svaki podatak jednom služi za validaciju, a četiri puta za trening. Konačna metrika (srednja vrijednost $\pm$ standardna devijacija preko pet foldova) daje robusniju sliku učinka nego jedan fiksni test split na malom broju pacijenata \cite{bandi2018from,bejnordi2017diagnostic}.
+    \item \textbf{Jedan javni skup bez vanjske kohorte.} Raspolaže se isključivo Kaggle skupom \texttt{IDC\_regular\_ps50\_idx5}. Ne postoji neovisni skup podataka iz druge bolnice, skenera ili protokola bojenja koji bi služio kao pravi vanjski test. Fiksni unutarnji test bio bi samo dodatni rezervat istog skupa, a ne potvrda generalizacije na novim podacima.
+    \item \textbf{Opseg istraživanja.} Rad je usmjeren na usporedbu arhitektura, režima treninga i fine-tuning protokola unutar istog, reproducibilnog evaluacijskog okvira. Cilj nije klinička validacija gotovog produkcijskog modela, nego sustavna procjena metoda na dostupnom istraživačkom resursu.
+\end{enumerate}
+
+Posljedično, sve metrike u radu treba tumačiti kao procjenu unakrsne validacije na razini pacijenta, a ne kao konačni rezultat na potpuno neovisnom test skupu. To je važno ograničenje koje se navodi u raspravi (poglavlje~\ref{ch:rasprava}). Sljedeći logičan korak prema primjeni u praksi bio bi vanjska validacija na skupu podataka iz druge ustanove, uz eventualno zaseban testni skup prikupljen neovisno od razvojnog procesa.
+
+\subsection{Pipeline generiranja podjele}
+
+Podjela se generira skriptom \texttt{src/data/split.py}. Postupak se odvija u četiri koraka:
+
+\begin{enumerate}
+    \item Rekurzivno skeniranje direktorija skupa pomoću uzorka \texttt{**/*.png} unutar korijena zadanog putem varijable okoline \texttt{IDC\_DATASET\_PATH}.
+    \item Izgradnja tablice metapodataka: za svaku sliku iz putanje se izvlače \texttt{patient\_id} (ime direktorija dva nivoa iznad datoteke), \texttt{target} (0 ako je u imenu datoteke \texttt{class0.png}, 1 ako je \texttt{class1.png}) i puna putanja \texttt{path}.
+    \item Primjena \texttt{StratifiedGroupKFold} s parametrima \texttt{n\_splits=5}, \texttt{shuffle=True} i \texttt{random\_state=42}. Algoritam dodjeljuje svakom uzorku broj folda 0--4 tako da pacijenti ostaju cjeloviti unutar jednog folda, a prevalencija IDC-a po foldovima ostaje približno jednaka.
+    \item Pohrana rezultata u CSV datoteku \texttt{breast\_cancer\_5fold\_patient\_splits.csv} u korijenu projekta.
+\end{enumerate}
+
+Nakon generiranja skripta automatski provjerava curenje: za svaki fold $i$ izračunava presjek skupova pacijenata u validacijskom foldu $i$ i u trening skupu (svi ostali foldovi). Presjek mora biti prazan; u suprotnom se ispisuje upozorenje. U konačnoj podjeli nije zabilježeno curenje pacijenata između treninga i validacije.
+
+\subsection{Struktura datoteke s podjelom}
+
+Datoteka \texttt{breast\_cancer\_5fold\_patient\_splits.csv} sadrži jedan redak po slikovnom uzorku i četiri stupca:
+
+\begin{table}[H]
+    \renewcommand{\arraystretch}{1.2}
+    \centering
+    \begin{tabular}{l l}
+        \toprule
+        Stupac & Značenje \\
+        \midrule
+        \texttt{path} & Puna putanja do PNG datoteke uzorka \\
+        \texttt{patient\_id} & Identifikator pacijenta (grupa za \texttt{GroupKFold}) \\
+        \texttt{target} & Oznaka klase: 0 (bez IDC) ili 1 (s IDC) \\
+        \texttt{fold} & Broj validacijskog folda (0--4) kojem uzorak pripada \\
+        \bottomrule
+    \end{tabular}
+    \caption{Stupci u datoteci s podjelom na foldove.}
+    \label{tab:csv_stupci}
+\end{table}
+
+Ukupno je u tablici 277\,524 redaka i 279 jedinstvenih vrijednosti \texttt{patient\_id}. Validacijski foldovi sadrže između 52 i 60 pacijenata te između 52\,771 i 56\,743 uzoraka (tablica~\ref{fig:cv_shema}); omjer IDC pozitivnih uzoraka po foldu ostaje blizak globalnoj prevalenciji skupa (28{,}39\,\%).
+
+\subsection{Trening i validacijski skup u jednoj iteraciji}
+
+Za svaki broj folda $k \in \{0,1,2,3,4\}$ eksperimentalni pipeline definira:
+
+\begin{itemize}
+    \item validacijski skup --- svi uzorci čiji je \texttt{fold} = $k$ (uključujući sve uzorke pacijenata dodijeljenih tom foldu);
+    \item trening skup --- svi uzorci čiji je \texttt{fold} $\neq k$.
+\end{itemize}
+
+Time u jednoj iteraciji validacija obuhvaća 52--60 pacijenata i 52\,771--56\,743 uzoraka, ovisno o foldu; treniranje koristi preostale 219--227 pacijenata i 220\,781--224\,753 uzoraka. Pet iteracija rotira ulogu validacijskog folda tako da svaki pacijent točno jednom završi u validaciji, a četiri puta u treningu (u različitim kombinacijama s ostalim pacijentima).
+
+\begin{figure}[H]
+    \centering
+    \begin{tabular}{c c c c c}
+        Iteracija & Validacijski fold & Trening foldovi & Uzoraka u val. & Pacijenata u val. \\
+        \midrule
+        1 & 0 & 1, 2, 3, 4 & 56\,743 & 60 \\
+        2 & 1 & 0, 2, 3, 4 & 52\,771 & 55 \\
+        3 & 2 & 0, 1, 3, 4 & 56\,612 & 52 \\
+        4 & 3 & 0, 1, 2, 4 & 56\,675 & 60 \\
+        5 & 4 & 0, 1, 2, 3 & 54\,723 & 52 \\
+    \end{tabular}
+    \caption[Shema 5-fold validacije]{Sheme petostruke unakrsne validacije: u svakoj iteraciji jedan fold je validacijski, preostala četiri čine trening. \texttt{StratifiedGroupKFold} dodjeljuje cijele grupe pacijenata, ne pojedinačne uzorke.}
+    \label{fig:cv_shema}
+\end{figure}
+
+\subsection{Prirodna validacija i varijante trening skupa}
+
+Validacijski skup u svim eksperimentima zadržava prirodnu prevalenciju klasa (28{,}39\,\% IDC). To vrijedi i kada se u pojedinim pokusima trening skup namjerno uravnotežava undersamplingom većinske klase na omjer 50/50 --- validacija se tada i dalje provodi na neuravnoteženom skupu, kako bi \gls{prauc} i ostale metrike odražavale učinak u uvjetima bližim stvarnoj prevalenciji bolesti.
+
+Uravnotežavanje trening skupa provodi se isključivo unutar granica trening foldova funkcijom \texttt{balance\_train\_dataframe} u modulu \texttt{experiments/lib/balance.py}: nasumično se odabere jednak broj pozitivnih i negativnih uzoraka iz treninga, uz fiksni \texttt{random\_state=42}. Validacijski fold se tim postupkom nikada ne dira. Time se izolira utjecaj distribucije podataka u treningu od utjecaja težina u funkciji gubitka --- ključna razlika u odnosu na ranije eksperimente s \texttt{class\_weight=balanced}.
+
+\subsection{Referentna točka za sve eksperimente}
+
+Datoteka \texttt{breast\_cancer\_5fold\_patient\_splits.csv} generirana je jednokratno prije početka eksperimenata i u svim kasnijim pokretanjima samo se učitava. Ta je praksa osigurala da usporedbe između arhitektura, režima treninga, rezolucija i fine-tuning konfiguracija nisu ugrožene promjenom podjele. Svaki novi eksperiment koristi iste foldove, iste pacijente u validaciji i istu prirodnu prevalenciju --- jedini varijabilni faktor je metoda učenja.
+
+Detaljan opis arhitektura modela, funkcija gubitka i protokola treniranja na ovako podijeljenom skupu dan je u poglavlju~\ref{ch:metode}.
+
+\section{Sažetak poglavlja}
+
+Korišteni skup podataka temelji se na javno dostupnoj Kaggle kolekciji histopatoloških slika dojke s binarnim oznakama prisutnosti \gls{idc}. Lokalna verzija \texttt{IDC\_regular\_ps50\_idx5} sadrži 277\,524 uzorka i 279 pacijenata, uz prirodnu prevalenciju IDC-a od 28{,}39\,\%. Neuravnoteženost klasa, grupna ovisnost uzoraka unutar pacijenta i ograničenost konteksta pojedinog uzorka ključni su izazovi koji oblikuju eksperimentalni protokol i interpretaciju rezultata u ovom radu.
+
+Podjela na pet foldova generirana je jednokratno skriptom \texttt{src/data/split.py} pomoću \texttt{StratifiedGroupKFold}, uz grupiranje po \texttt{patient\_id} i stratifikaciju po klasi. Za svaku iteraciju unakrsne validacije jedan fold služi kao validacijski skup s prirodnom prevalencijom, a preostali kao trening; zaseban fiksni testni skup nije korišten. Ta je podjela pohranjena u \texttt{breast\_cancer\_5fold\_patient\_splits.csv} i zajednička je svim eksperimentima opisanim u sljedećem poglavlju.
